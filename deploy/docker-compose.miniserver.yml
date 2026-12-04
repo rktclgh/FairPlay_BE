@@ -29,7 +29,7 @@ services:
           memory: 512M
 
   fairplay-nginx:
-    image: nginx:1.27-alpine
+    image: nginx:1.30-alpine
     container_name: fairplay-nginx
     network_mode: host
     depends_on:
