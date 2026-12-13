@@ -8,8 +8,8 @@ import com.fairing.fairplay.user.entity.Users;
 import com.fairing.fairplay.user.entity.UserRoleCode;
 import com.fairing.fairplay.user.repository.UserRepository;
 import com.fairing.fairplay.user.repository.UserRoleCodeRepository;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -177,7 +177,7 @@ public class AuthService {
         try {
             ObjectMapper om = new ObjectMapper();
             JsonNode node = om.readTree(tokenResponse.getBody());
-            accessToken = node.get("access_token").asText();
+            accessToken = node.get("access_token").asString();
         } catch (Exception e) {
             throw new CustomException(HttpStatus.UNAUTHORIZED, "카카오 토큰 발급 실패");
         }
@@ -201,14 +201,14 @@ public class AuthService {
         try {
             ObjectMapper om = new ObjectMapper();
             JsonNode userNode = om.readTree(userInfoResponse.getBody());
-            kakaoId = userNode.get("id").asText(); // 카카오 고유 userId
+            kakaoId = userNode.get("id").asString(); // 카카오 고유 userId
             JsonNode kakaoAccount = userNode.get("kakao_account");
             if (kakaoAccount != null) {
                 if (kakaoAccount.has("email")) {
-                    realEmail = kakaoAccount.get("email").asText();
+                    realEmail = kakaoAccount.get("email").asString();
                 }
                 if (kakaoAccount.has("profile")) {
-                    nickname = kakaoAccount.get("profile").get("nickname").asText();
+                    nickname = kakaoAccount.get("profile").get("nickname").asString();
                 }
             }
         } catch (Exception e) {

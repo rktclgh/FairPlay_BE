@@ -4,7 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
-import java.util.concurrent.TimeUnit;
+import java.time.Duration;
 
 @Service
 @RequiredArgsConstructor
@@ -20,7 +20,7 @@ public class RedisTokenService {
     // 리프레시 토큰 저장 (만료시간 설정)
     public void saveRefreshToken(Long userId, String refreshToken, long durationMillis) {
         String key = getRefreshTokenKey(userId);
-        redisTemplate.opsForValue().set(key, refreshToken, durationMillis, TimeUnit.MILLISECONDS);
+        redisTemplate.opsForValue().set(key, refreshToken, Duration.ofMillis(durationMillis));
     }
 
     // 리프레시 토큰 조회

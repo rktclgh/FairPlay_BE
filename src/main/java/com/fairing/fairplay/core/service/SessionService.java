@@ -1,8 +1,8 @@
 package com.fairing.fairplay.core.service;
 
 import com.fairing.fairplay.common.exception.CustomException;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -78,7 +78,7 @@ public class SessionService {
 
             log.debug("세션 생성 완료 - sessionId: {}, userId: {}", sessionId, userId);
             return sessionId;
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("세션 생성 실패 - userId: {}", userId, e);
             throw new RuntimeException("세션 생성에 실패했습니다.", e);
         }
@@ -129,7 +129,7 @@ public class SessionService {
             }
             
             return sessionData;
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("세션 데이터 파싱 실패 - sessionId: {}", sessionId, e);
             return null;
         }
@@ -266,7 +266,7 @@ public class SessionService {
             @SuppressWarnings("unchecked")
             Map<String, Object> sessionData = objectMapper.readValue(sessionJson, Map.class);
             return getLongValue(sessionData.get("userId"));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.warn("세션 사용자 인덱스 정리 중 데이터 파싱 실패", e);
             return null;
         }
@@ -369,7 +369,7 @@ public class SessionService {
                 log.warn("결제 락 설정 실패 (이미 존재) - userId: {}", userId);
                 return false;
             }
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("결제 락 설정 실패 - userId: {}", userId, e);
             return false;
         }

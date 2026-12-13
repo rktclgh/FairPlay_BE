@@ -4,9 +4,9 @@ import com.fairing.fairplay.creator.dto.CreatorRequestDto;
 import com.fairing.fairplay.creator.dto.CreatorResponseDto;
 import com.fairing.fairplay.creator.entity.Creator;
 import com.fairing.fairplay.creator.repository.CreatorRepository;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -154,7 +154,7 @@ public class CreatorService {
         }
         try {
             return objectMapper.writeValueAsString(list);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("JSON 직렬화 실패", e);
             return null;
         }
@@ -169,7 +169,7 @@ public class CreatorService {
         }
         try {
             return objectMapper.readValue(json, new TypeReference<List<String>>() {});
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("JSON 역직렬화 실패", e);
             return new ArrayList<>();
         }

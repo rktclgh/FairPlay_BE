@@ -1,7 +1,7 @@
 package com.fairing.fairplay.payment.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -24,7 +24,7 @@ public class ReservationPaymentIntentStore {
             redisTemplate.opsForValue().set(key(intent.merchantUid(), intent.userId()),
                     objectMapper.writeValueAsString(intent),
                     INTENT_TTL);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("예약 결제 intent 저장에 실패했습니다.", e);
         }
     }
@@ -36,7 +36,7 @@ public class ReservationPaymentIntentStore {
         }
         try {
             return Optional.of(objectMapper.readValue(raw, ReservationPaymentIntent.class));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("예약 결제 intent를 읽을 수 없습니다.", e);
         }
     }

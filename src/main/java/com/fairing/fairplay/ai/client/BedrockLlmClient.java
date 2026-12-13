@@ -1,9 +1,9 @@
 package com.fairing.fairplay.ai.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.fairing.fairplay.ai.config.LlmProperties;
 import com.fairing.fairplay.ai.dto.ChatMessageDto;
 import org.slf4j.Logger;
@@ -155,7 +155,7 @@ public class BedrockLlmClient implements LlmClient {
         StringBuilder text = new StringBuilder();
         for (JsonNode item : content) {
             if (item.hasNonNull("text")) {
-                text.append(item.path("text").asText());
+                text.append(item.path("text").asString());
             }
         }
         String result = text.toString().trim();
