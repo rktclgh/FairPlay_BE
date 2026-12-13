@@ -579,11 +579,11 @@ public class EventApplyService {
             log.info("locationDetail JSON 파싱 시작: {}", locationDetail);
             
             // JSON 파싱
-            com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
-            com.fasterxml.jackson.databind.JsonNode jsonNode = objectMapper.readTree(locationDetail);
+            tools.jackson.databind.ObjectMapper objectMapper = new tools.jackson.databind.ObjectMapper();
+            tools.jackson.databind.JsonNode jsonNode = objectMapper.readTree(locationDetail);
             
-            String placeName = jsonNode.has("placeName") ? jsonNode.get("placeName").asText() : null;
-            String address = jsonNode.has("address") ? jsonNode.get("address").asText() : null;
+            String placeName = jsonNode.has("placeName") ? jsonNode.get("placeName").asString() : null;
+            String address = jsonNode.has("address") ? jsonNode.get("address").asString() : null;
             
             if (placeName == null || address == null) {
                 log.warn("필수 장소 정보가 없음 - placeName: {}, address: {}", placeName, address);
@@ -604,13 +604,13 @@ public class EventApplyService {
             location.setAddress(address);
             
             if (jsonNode.has("latitude") && !jsonNode.get("latitude").isNull()) {
-                location.setLatitude(new java.math.BigDecimal(jsonNode.get("latitude").asDouble()));
+                location.setLatitude(new java.math.BigDecimal(jsonNode.get("latitude").asDouble(0.0)));
             }
             if (jsonNode.has("longitude") && !jsonNode.get("longitude").isNull()) {
-                location.setLongitude(new java.math.BigDecimal(jsonNode.get("longitude").asDouble()));
+                location.setLongitude(new java.math.BigDecimal(jsonNode.get("longitude").asDouble(0.0)));
             }
             if (jsonNode.has("placeUrl") && !jsonNode.get("placeUrl").isNull()) {
-                location.setPlaceUrl(jsonNode.get("placeUrl").asText());
+                location.setPlaceUrl(jsonNode.get("placeUrl").asString());
             }
             
             Location savedLocation = locationRepository.save(location);

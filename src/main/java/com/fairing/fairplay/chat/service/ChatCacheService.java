@@ -1,8 +1,8 @@
 package com.fairing.fairplay.chat.service;
 
 import com.fairing.fairplay.chat.dto.ChatMessageResponseDto;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.Cursor;
@@ -48,7 +48,7 @@ public class ChatCacheService {
             redisTemplate.expire(key, Duration.ofHours(1));
             
             log.debug("메시지 캐싱 완료: roomId={}, messageId={}", roomId, message.getChatMessageId());
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("메시지 캐싱 실패: {}", e.getMessage());
         }
     }
@@ -67,7 +67,7 @@ public class ChatCacheService {
                     try {
                         ChatMessageResponseDto message = objectMapper.readValue(messageJson, ChatMessageResponseDto.class);
                         messages.add(message);
-                    } catch (JsonProcessingException e) {
+                    } catch (JacksonException e) {
                         log.warn("캐싱된 메시지 파싱 실패: {}", e.getMessage());
                     }
                 }

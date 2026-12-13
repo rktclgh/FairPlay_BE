@@ -1,7 +1,7 @@
 package com.fairing.fairplay.ai.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fairing.fairplay.ai.config.LlmProperties;
 import com.fairing.fairplay.ai.dto.ChatMessageDto;
 
@@ -60,6 +60,6 @@ public class OpenAiClient implements LlmClient {
         JsonNode choices = root.path("choices");
         if (!choices.isArray() || choices.isEmpty()) return "";
         JsonNode content = choices.get(0).path("message").path("content");
-        return content.isMissingNode() ? "" : content.asText();
+        return content.isMissingNode() ? "" : content.asString();
     }
 }

@@ -4,6 +4,10 @@ spring:
   application:
     name: fairplay
 
+  jackson:
+    # Boot 4는 Jackson 3를 쓴다. API·Redis JSON 형식(enum 직렬화, 날짜, null 기본형 처리 등)을 Boot 3와 같게 유지한다.
+    use-jackson2-defaults: true
+
   profiles:
     active: local
 

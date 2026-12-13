@@ -11,8 +11,9 @@ import com.fairing.fairplay.payment.repository.PaymentStatusCodeRepository;
 import com.fairing.fairplay.payment.repository.RefundRepository;
 import com.fairing.fairplay.payment.repository.RefundStatusCodeRepository;
 import com.fairing.fairplay.user.entity.Users;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -581,8 +582,7 @@ public class RefundService {
         try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()))) {
             String jsonLine = br.readLine();
 
-            ObjectMapper objectMapper = new ObjectMapper();
-            Map<String, Object> topLevelMap = objectMapper.readValue(jsonLine, Map.class);
+            Map<String, Object> topLevelMap = readIamportJson(jsonLine);
             validateIamportSuccess(topLevelMap, "아임포트 토큰");
             Map<String, Object> responseMap = (Map<String, Object>) topLevelMap.get("response");
             if (responseMap == null || responseMap.get("access_token") == null) {
@@ -606,9 +606,21 @@ public class RefundService {
     }
 
     private static void validateIamportSuccess(String jsonLine, String operation) throws IOException {
-        ObjectMapper objectMapper = new ObjectMapper();
-        Map<String, Object> topLevelMap = objectMapper.readValue(jsonLine, Map.class);
+        Map<String, Object> topLevelMap = readIamportJson(jsonLine);
         validateIamportSuccess(topLevelMap, operation);
+    }
+
+    /**
+     * Jackson 3의 파싱 예외(JacksonException)는 unchecked라서 그대로 두면 approveRefund의 IOException 처리
+     * (환불 실패 표시 / 대사 필요 표시)를 건너뛴다. Jackson 2 때처럼 IOException으로 감싸서 같은 흐름을 탄다.
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> readIamportJson(String jsonLine) throws IOException {
+        try {
+            return new ObjectMapper().readValue(jsonLine, Map.class);
+        } catch (JacksonException e) {
+            throw new IOException("아임포트 응답 JSON 파싱 실패: " + e.getOriginalMessage(), e);
+        }
     }
 
     static void validateIamportCancelSuccess(
@@ -617,8 +629,7 @@ public class RefundService {
             BigDecimal amount,
             BigDecimal expectedCancelledAmount
     ) throws IOException {
-        ObjectMapper objectMapper = new ObjectMapper();
-        Map<String, Object> topLevelMap = objectMapper.readValue(jsonLine, Map.class);
+        Map<String, Object> topLevelMap = readIamportJson(jsonLine);
         validateIamportSuccess(topLevelMap, "아임포트 환불");
 
         Object response = topLevelMap.get("response");

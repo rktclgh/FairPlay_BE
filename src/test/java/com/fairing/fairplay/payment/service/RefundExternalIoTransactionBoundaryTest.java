@@ -224,6 +224,18 @@ class RefundExternalIoTransactionBoundaryTest {
                 .hasMessageContaining("금액");
     }
 
+    @Test
+    void iamportCancelValidationReportsMalformedResponseAsIOException() {
+        // approveRefund는 IOException일 때만 환불을 '대사 필요' 상태로 표시하므로 파싱 실패도 IOException이어야 한다.
+        assertThatThrownBy(() -> RefundService.validateIamportCancelSuccess(
+                "{\"code\": 0, \"response\": ",
+                "merchant-10",
+                BigDecimal.valueOf(20),
+                BigDecimal.valueOf(30)))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("JSON 파싱 실패");
+    }
+
     private Refund refund() {
         Payment payment = Payment.builder()
                 .paymentId(10L)
