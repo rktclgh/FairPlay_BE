@@ -1,7 +1,7 @@
 package com.fairing.fairplay.ai.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fairing.fairplay.ai.config.LlmProperties;
 import com.fairing.fairplay.ai.dto.ChatMessageDto;
 
@@ -68,10 +68,10 @@ public class HermesGatewayClient implements LlmClient {
 
         JsonNode root = objectMapper.readTree(response.body());
         if (response.statusCode() == 202) {
-            String jobId = root.path("jobId").asText("");
+            String jobId = root.path("jobId").asString("");
             throw new RuntimeException("Hermes gateway timed out before completion. jobId=" + jobId);
         }
-        return root.path("text").asText("");
+        return root.path("text").asString("");
     }
 
     private String toPrompt(List<ChatMessageDto> messages) {

@@ -4,7 +4,7 @@
 
 **종합 행사 예약 및 관리 플랫폼 - 백엔드 서버**
 
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2.5-brightgreen.svg)](https://spring.io/projects/spring-boot)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.3-brightgreen.svg)](https://spring.io/projects/spring-boot)
 [![Java](https://img.shields.io/badge/Java-21-orange.svg)](https://openjdk.java.net/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.x-blue.svg)](https://www.mysql.com/)
 [![Redis](https://img.shields.io/badge/Redis-6.x-red.svg)](https://redis.io/)
@@ -892,7 +892,7 @@ GET /api/statistics/average-stay/{eventId}     # 평균 체류 시간
 | 기술 | 버전 | 용도 |
 |-----|------|------|
 | ![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk) | 21 (LTS) | 주 프로그래밍 언어 |
-| ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2.5-brightgreen?logo=springboot) | 3.2.5 | 애플리케이션 프레임워크 |
+| ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.3-brightgreen?logo=springboot) | 4.1.3 | 애플리케이션 프레임워크 |
 | ![Spring Security](https://img.shields.io/badge/Spring%20Security-6.x-green?logo=springsecurity) | 6.x | 인증 및 인가 |
 | ![Spring Data JPA](https://img.shields.io/badge/Spring%20Data%20JPA-3.x-green) | 3.x | ORM 및 데이터 접근 |
 | ![QueryDSL](https://img.shields.io/badge/QueryDSL-5.0.0-blue) | 5.0.0 | 타입 안전 쿼리 DSL |
@@ -951,11 +951,11 @@ GET /api/statistics/average-stay/{eventId}     # 평균 체류 시간
 | 라이브러리 | 버전 | 용도 |
 |-----------|------|------|
 | **Lombok** | 1.18.x | 보일러플레이트 코드 제거 |
-| **Apache POI** | 5.2.4 | Excel 파일 처리 (통계 다운로드) |
+| **Apache POI** | 5.4.1 | Excel 파일 처리 (통계 다운로드) |
 | **Hashids** | 1.0.3 | ID 암호화 및 인코딩 |
 | **JJWT** | 0.9.1 | JWT 토큰 생성 및 검증 |
 | **SpringDoc OpenAPI** | 2.x | API 문서 자동 생성 (Swagger) |
-| **Jackson** | 2.19.0 | JSON 직렬화/역직렬화 |
+| **Jackson** | 3.1.8 | JSON 직렬화/역직렬화 |
 | **Commons IO** | 2.16.1 | 파일 I/O 유틸리티 |
 
 ---

@@ -1,7 +1,7 @@
 package com.fairing.fairplay.common.exception;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -184,7 +184,7 @@ public class GlobalExceptionHandler {
       JsonNode node = new ObjectMapper().readTree(responseBody);
       if (node.has("message")) {
         JsonNode messageNode = node.get("message");
-        return messageNode.isTextual() ? messageNode.asText() : messageNode.toString();
+        return messageNode.isString() ? messageNode.asString() : messageNode.toString();
       }
       return "에러 메시지를 찾을 수 없습니다.";
     } catch (Exception e) {

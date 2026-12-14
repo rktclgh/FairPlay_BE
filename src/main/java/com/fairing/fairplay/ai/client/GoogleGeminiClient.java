@@ -1,7 +1,7 @@
 package com.fairing.fairplay.ai.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fairing.fairplay.ai.config.LlmProperties;
 import com.fairing.fairplay.ai.dto.ChatMessageDto;
 import org.slf4j.Logger;
@@ -110,7 +110,7 @@ public class GoogleGeminiClient implements LlmClient {
         }
 
         JsonNode first = candidates.get(0);
-        String finish = first.path("finishReason").asText("");
+        String finish = first.path("finishReason").asString("");
 
         // 텍스트 추출
         StringBuilder out = new StringBuilder();
@@ -118,12 +118,12 @@ public class GoogleGeminiClient implements LlmClient {
         if (parts.isArray()) {
             for (JsonNode p : parts) {
                 JsonNode t = p.path("text");
-                if (!t.isMissingNode()) out.append(t.asText());
+                if (!t.isMissingNode()) out.append(t.asString());
             }
         }
         if (out.length() == 0) {
             JsonNode alt = first.path("content").path("text");
-            if (!alt.isMissingNode()) out.append(alt.asText());
+            if (!alt.isMissingNode()) out.append(alt.asString());
         }
 
         if ("SAFETY".equalsIgnoreCase(finish)) {

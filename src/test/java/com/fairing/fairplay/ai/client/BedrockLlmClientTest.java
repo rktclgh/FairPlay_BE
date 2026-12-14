@@ -1,7 +1,7 @@
 package com.fairing.fairplay.ai.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.fairing.fairplay.ai.dto.ChatMessageDto;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.core.SdkBytes;
@@ -43,12 +43,12 @@ class BedrockLlmClientTest {
         InvokeModelRequest request = requestCaptor.getValue();
         assertThat(request.modelId()).isEqualTo("apac.amazon.nova-micro-v1:0");
         JsonNode body = objectMapper.readTree(request.body().asUtf8String());
-        assertThat(body.path("schemaVersion").asText()).isEqualTo("messages-v1");
-        assertThat(body.path("system").get(0).path("text").asText()).isEqualTo("시스템 지침");
-        assertThat(body.path("messages").get(0).path("role").asText()).isEqualTo("user");
-        assertThat(body.path("messages").get(0).path("content").get(0).path("text").asText())
+        assertThat(body.path("schemaVersion").asString()).isEqualTo("messages-v1");
+        assertThat(body.path("system").get(0).path("text").asString()).isEqualTo("시스템 지침");
+        assertThat(body.path("messages").get(0).path("role").asString()).isEqualTo("user");
+        assertThat(body.path("messages").get(0).path("content").get(0).path("text").asString())
                 .isEqualTo("사용자 질문");
-        assertThat(body.path("messages").get(1).path("role").asText()).isEqualTo("assistant");
+        assertThat(body.path("messages").get(1).path("role").asString()).isEqualTo("assistant");
         assertThat(body.path("inferenceConfig").path("maxTokens").asInt()).isEqualTo(2048);
         assertThat(body.path("inferenceConfig").path("temperature").asDouble()).isEqualTo(0.2);
         assertThat(body.path("inferenceConfig").path("topP").asDouble()).isEqualTo(0.9);
@@ -86,9 +86,9 @@ class BedrockLlmClientTest {
                 org.mockito.ArgumentCaptor.forClass(InvokeModelRequest.class);
         org.mockito.Mockito.verify(bedrock).invokeModel(requestCaptor.capture());
         JsonNode messages = objectMapper.readTree(requestCaptor.getValue().body().asUtf8String()).path("messages");
-        assertThat(messages.get(0).path("role").asText()).isEqualTo("user");
-        assertThat(messages.get(1).path("role").asText()).isEqualTo("assistant");
-        assertThat(messages.get(2).path("role").asText()).isEqualTo("user");
+        assertThat(messages.get(0).path("role").asString()).isEqualTo("user");
+        assertThat(messages.get(1).path("role").asString()).isEqualTo("assistant");
+        assertThat(messages.get(2).path("role").asString()).isEqualTo("user");
     }
 
     @Test

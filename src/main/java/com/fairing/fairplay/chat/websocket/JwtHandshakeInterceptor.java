@@ -93,7 +93,7 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor {
      */
     private String extractToken(ServerHttpRequest request) {
         // 1. Authorization 헤더에서 추출
-        if (request.getHeaders().containsKey("Authorization")) {
+        if (request.getHeaders().containsHeader("Authorization")) {
             String auth = request.getHeaders().getFirst("Authorization");
             if (auth != null && auth.startsWith("Bearer ")) {
                 return auth.substring(7);
