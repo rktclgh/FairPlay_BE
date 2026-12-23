@@ -14,7 +14,9 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 @Repository
@@ -32,23 +34,42 @@ public class TicketStatsCustomRepositoryImpl implements TicketStatsCustomReposit
         LocalDateTime end = targetDate.plusDays(1).atStartOfDay();
 
         List<Tuple> results = queryFactory
-                .select(r.event.eventId, t.name, r.count(), t.stock )
+                .select(r.event.eventId, t.ticketId, t.name, r.count(), t.stock)
                 .from(r)
                 .join(t).on(r.ticket.ticketId.eq(t.ticketId))
                 .where(r.createdAt.between(start, end))
-                .groupBy(r.event.eventId, t.name)
+                .groupBy(r.event.eventId, t.ticketId, t.name, t.stock)
                 .fetch();
 
-        return results.stream()
-                .map(tuple -> EventTicketStatistics.builder()
-                        .eventId(tuple.get(r.event.eventId))
-                        .statDate(targetDate)
-                        .stock(tuple.get(t.stock))
-                        .ticketType(tuple.get(t.name))
-                        .reservations(tuple.get(r.count()).intValue())
-                        .createdAt(LocalDateTime.now())
-                        .build())
+        // 통계 테이블은 (행사, 날짜, 티켓명)이 유니크하므로 이름이 같은 티켓은 한 행으로 합친다.
+        // 재고를 SQL에서 합산하면 예약 건수만큼 중복되므로 티켓별로 집계한 뒤 더한다.
+        Map<Long, Map<String, EventTicketStatistics>> statsByEvent = new LinkedHashMap<>();
+        for (Tuple tuple : results) {
+            EventTicketStatistics ticketStats = EventTicketStatistics.builder()
+                    .eventId(tuple.get(r.event.eventId))
+                    .statDate(targetDate)
+                    .stock(tuple.get(t.stock))
+                    .ticketType(tuple.get(t.name))
+                    .reservations(tuple.get(r.count()).intValue())
+                    .createdAt(LocalDateTime.now())
+                    .build();
+
+            statsByEvent
+                    .computeIfAbsent(ticketStats.getEventId(), id -> new LinkedHashMap<>())
+                    .merge(ticketStats.getTicketType(), ticketStats, this::mergeSameNameTickets);
+        }
+
+        return statsByEvent.values().stream()
+                .flatMap(statsByName -> statsByName.values().stream())
                 .toList();
+    }
+
+    private EventTicketStatistics mergeSameNameTickets(EventTicketStatistics merged, EventTicketStatistics other) {
+        merged.setReservations(merged.getReservations() + other.getReservations());
+        if (other.getStock() != null) {
+            merged.setStock(merged.getStock() == null ? other.getStock() : merged.getStock() + other.getStock());
+        }
+        return merged;
     }
 
     @Override

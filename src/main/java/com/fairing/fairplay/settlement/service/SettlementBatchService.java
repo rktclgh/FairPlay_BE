@@ -34,7 +34,8 @@ public class SettlementBatchService {
     public void processSettlementForEvent(Event event) {
         try {
             // 이미 정산된 행사인지 확인
-            boolean alreadySettled = settlementRepository.findByEvent_EventId(event.getEventId()).isPresent();
+            // 한 행사에 정산이 여러 건 있을 수 있으므로 단건 조회 대신 존재 여부만 확인
+            boolean alreadySettled = settlementRepository.existsByEvent_EventId(event.getEventId());
             if (alreadySettled) {
                 log.debug("이미 정산 완료된 이벤트: eventId={}", event.getEventId());
                 return;
