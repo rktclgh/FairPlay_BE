@@ -170,10 +170,10 @@ public class AttendeeService {
         .toList();
   }
 
-  // 생성된 지 6개월 지난 참석자 정보 삭제
+  // 행사 종료 후 1년이 지난 참석자 정보 익명화
   @Transactional
-  public void deleteOldAttendees() {
-    attendeeRepositoryCustom.deleteAttendeesByEventEndDate();
+  public void anonymizeOldAttendees() {
+    attendeeRepositoryCustom.anonymizeAttendeesByEventEndDate();
   }
 
   // DB save 로직 분리

@@ -11,7 +11,7 @@ public class AttendeeScheduler {
   private final AttendeeService attendeeService;
 
   @Scheduled(cron = "0 0 4 * * *")
-  public void deleteOldAttendees() {
-    attendeeService.deleteOldAttendees();
+  public void anonymizeOldAttendees() {
+    attendeeService.anonymizeOldAttendees();
   }
 }

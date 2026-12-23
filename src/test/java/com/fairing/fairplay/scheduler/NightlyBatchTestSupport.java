@@ -1,5 +1,6 @@
 package com.fairing.fairplay.scheduler;
 
+import com.fairing.fairplay.attendee.entity.Attendee;
 import com.fairing.fairplay.event.entity.Event;
 import com.fairing.fairplay.event.entity.EventDetail;
 import com.fairing.fairplay.event.entity.EventStatusCode;
@@ -8,6 +9,7 @@ import com.fairing.fairplay.event.entity.MainCategory;
 import com.fairing.fairplay.event.entity.RegionCode;
 import com.fairing.fairplay.event.entity.SubCategory;
 import com.fairing.fairplay.event.service.EventStatusScheduler;
+import com.fairing.fairplay.qr.entity.QrTicket;
 import com.fairing.fairplay.reservation.entity.Reservation;
 import com.fairing.fairplay.reservation.entity.ReservationStatusCode;
 import com.fairing.fairplay.settlement.entity.Settlement;
@@ -47,6 +49,9 @@ abstract class NightlyBatchTestSupport {
 
     @Autowired
     private SettlementBatchService settlementBatchService;
+
+    @Autowired
+    private AttendeeScheduler attendeeScheduler;
 
     @Autowired
     private EntityManager entityManager;
@@ -128,6 +133,77 @@ abstract class NightlyBatchTestSupport {
                 .setParameter("eventId", event.getEventId())
                 .getSingleResult());
         assertThat(settlementCount).isEqualTo(2);
+    }
+
+    @Test
+    void attendeeBatchAnonymizesOnlyExpiredAttendeesAndKeepsQrTickets() {
+        LocalDate today = LocalDate.now();
+        List<Long> expiredIds = transactionTemplate.execute(status ->
+                persistAttendeesWithQrTicket(today.minusMonths(12).minusDays(1)));
+        List<Long> retainedIds = transactionTemplate.execute(status ->
+                persistAttendeesWithQrTicket(today.minusMonths(12)));
+
+        attendeeScheduler.anonymizeOldAttendees();
+        // 이미 익명화된 참석자가 있어도 다음 날 배치가 정상 동작해야 한다
+        attendeeScheduler.anonymizeOldAttendees();
+
+        assertThat(findAttendees(expiredIds))
+                .hasSize(2)
+                .allSatisfy(attendee -> {
+                    assertThat(attendee.getName()).isEqualTo("익명");
+                    assertThat(attendee.getPhone()).isEmpty();
+                    assertThat(attendee.getEmail())
+                            .isEqualTo("anonymized-" + attendee.getId() + "@anonymized.invalid");
+                    assertThat(attendee.getBirth()).isNull();
+                });
+        assertThat(findAttendees(retainedIds))
+                .hasSize(2)
+                .allSatisfy(attendee -> {
+                    assertThat(attendee.getName()).isEqualTo("홍길동");
+                    assertThat(attendee.getPhone()).isEqualTo("010-1234-5678");
+                    assertThat(attendee.getEmail()).endsWith("@example.com");
+                    assertThat(attendee.getBirth()).isEqualTo(LocalDate.of(1990, 1, 1));
+                });
+
+        Long qrTicketCount = transactionTemplate.execute(status -> entityManager
+                .createQuery("select count(q) from QrTicket q where q.attendee.id in :ids", Long.class)
+                .setParameter("ids", expiredIds)
+                .getSingleResult());
+        assertThat(qrTicketCount).isEqualTo(2);
+    }
+
+    private List<Attendee> findAttendees(List<Long> ids) {
+        return transactionTemplate.execute(status -> entityManager
+                .createQuery("select a from Attendee a where a.id in :ids", Attendee.class)
+                .setParameter("ids", ids)
+                .getResultList());
+    }
+
+    // 한 예약에 두 명을 넣어 (reservation_id, email) 유니크 제약도 함께 확인한다
+    private List<Long> persistAttendeesWithQrTicket(LocalDate eventEndDate) {
+        Event event = persistEvent("참석자 행사", eventEndDate, eventEndDate);
+        EventSchedule schedule = persistSchedule(event, eventEndDate);
+        Reservation reservation = persistReservation(
+                event, schedule, persistTicket("일반권", 10), persistUser(), eventEndDate);
+        return List.of(persistAttendee(reservation, schedule), persistAttendee(reservation, schedule));
+    }
+
+    private Long persistAttendee(Reservation reservation, EventSchedule schedule) {
+        Attendee attendee = Attendee.builder()
+                .reservation(reservation)
+                .name("홍길동")
+                .phone("010-1234-5678")
+                .email(UUID.randomUUID() + "@example.com")
+                .birth(LocalDate.of(1990, 1, 1))
+                .build();
+        entityManager.persist(attendee);
+        entityManager.persist(QrTicket.builder()
+                .attendee(attendee)
+                .eventSchedule(schedule)
+                .expiredAt(schedule.getDate().atTime(schedule.getEndTime()))
+                .ticketNo(UUID.randomUUID().toString().substring(0, 30))
+                .build());
+        return attendee.getId();
     }
 
     private String findStatusCode(Long eventId) {
@@ -238,7 +314,7 @@ abstract class NightlyBatchTestSupport {
         return ticket;
     }
 
-    private void persistReservation(Event event, EventSchedule schedule, Ticket ticket, Users user, LocalDate date) {
+    private Reservation persistReservation(Event event, EventSchedule schedule, Ticket ticket, Users user, LocalDate date) {
         ReservationStatusCode confirmed = entityManager.find(ReservationStatusCode.class, 1);
         if (confirmed == null) {
             confirmed = new ReservationStatusCode(1);
@@ -250,6 +326,7 @@ abstract class NightlyBatchTestSupport {
         reservation.setReservationStatusCode(confirmed);
         reservation.setCreatedAt(date.atTime(12, 0));
         entityManager.persist(reservation);
+        return reservation;
     }
 
     private void persistSettlement(Event event) {
