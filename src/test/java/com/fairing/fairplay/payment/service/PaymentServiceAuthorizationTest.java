@@ -1,5 +1,9 @@
 package com.fairing.fairplay.payment.service;
 
+import com.fairing.fairplay.event.entity.ApplyStatusCode;
+import com.fairing.fairplay.booth.entity.BoothType;
+import com.fairing.fairplay.booth.entity.BoothApplicationStatusCode;
+import com.fairing.fairplay.booth.entity.BoothPaymentStatusCode;
 import com.fairing.fairplay.attendeeform.dto.AttendeeFormSaveResponseDto;
 import com.fairing.fairplay.attendeeform.service.AttendeeFormAttendeeService;
 import com.fairing.fairplay.banner.entity.BannerApplication;
@@ -47,6 +51,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
@@ -1019,6 +1024,7 @@ class PaymentServiceAuthorizationTest {
     @Test
     void completePublicPaymentAllowsBoothApplicationWithoutPrincipal() {
         Payment payment = pendingPayment("merchant-public", 300L, 10L, "BOOTH_APPLICATION", null);
+        stubBooth(boothApplication(10L, "booth@example.com"));
         when(paymentRepository.findByMerchantUidForUpdate("merchant-public")).thenReturn(Optional.of(payment));
         when(paymentRepository.findById(1L)).thenReturn(Optional.of(payment));
         when(paymentStatusCodeRepository.findByCode("COMPLETED")).thenReturn(Optional.of(paymentStatusCode("COMPLETED")));
@@ -1035,6 +1041,7 @@ class PaymentServiceAuthorizationTest {
     @Test
     void completePublicPaymentAllowsBannerApplicationWithoutPrincipal() {
         Payment payment = pendingPayment("merchant-public", 300L, 10L, "BANNER_APPLICATION", null);
+        stubBanner(bannerApplication(10L, 300L));
         when(paymentRepository.findByMerchantUidForUpdate("merchant-public")).thenReturn(Optional.of(payment));
         when(paymentRepository.findById(1L)).thenReturn(Optional.of(payment));
         when(paymentStatusCodeRepository.findByCode("COMPLETED")).thenReturn(Optional.of(paymentStatusCode("COMPLETED")));
@@ -1046,6 +1053,133 @@ class PaymentServiceAuthorizationTest {
 
         assertThat(payment.getPaymentStatusCode().getCode()).isEqualTo("COMPLETED");
         assertThat(payment.getImpUid()).isEqualTo("imp-public");
+    }
+
+    @Test
+    void savePaymentUsesServerSideBoothPriceAndEventAndRejectsClientPrice() {
+        Users owner = userEntity(300L, "booth@example.com", "BOOTH_MANAGER");
+        stubPaymentCreation("BOOTH_APPLICATION", owner);
+        stubBooth(boothApplication(10L, "booth@example.com"));
+
+        PaymentRequestDto cheap = paymentRequest("BOOTH_APPLICATION", 10L);
+        cheap.setPrice(BigDecimal.ONE);
+        assertThatThrownBy(() -> paymentService.savePayment(cheap, 300L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("신청 금액");
+        verify(paymentRepository, never()).save(any());
+
+        paymentService.savePayment(paymentRequest("BOOTH_APPLICATION", 10L), 300L);
+        verify(paymentRepository).save(argThat(payment ->
+                payment.getAmount().compareTo(BigDecimal.valueOf(100)) == 0
+                        && payment.getQuantity() == 1
+                        && payment.getEvent().getEventId().equals(1L)));
+    }
+
+    @Test
+    void savePaymentRejectsMissingApplicationTarget() {
+        stubPaymentCreation("BOOTH_APPLICATION", userEntity(300L, "booth@example.com", "BOOTH_MANAGER"));
+
+        assertThatThrownBy(() -> paymentService.savePayment(paymentRequest("BOOTH_APPLICATION", null), 300L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("신청 ID");
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    void savePaymentRejectsUnapprovedOrAlreadyPaidApplications() {
+        stubPaymentCreation("BOOTH_APPLICATION", userEntity(300L, "booth@example.com", "BOOTH_MANAGER"));
+        BoothApplication application = boothApplication(10L, "booth@example.com");
+        stubBooth(application);
+        PaymentRequestDto request = paymentRequest("BOOTH_APPLICATION", 10L);
+
+        application.setBoothApplicationStatusCode(boothStatus("PENDING"));
+        assertThatThrownBy(() -> paymentService.savePayment(request, 300L))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("승인");
+
+        application.setBoothApplicationStatusCode(boothStatus("APPROVED"));
+        application.setBoothPaymentStatusCode(boothPaymentStatus("PAID"));
+        assertThatThrownBy(() -> paymentService.savePayment(request, 300L))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("이미 결제");
+
+        application.setBoothPaymentStatusCode(boothPaymentStatus("PENDING"));
+        when(paymentRepository.existsByTargetIdAndPaymentTargetType_PaymentTargetCodeAndPaymentStatusCode_Code(
+                10L, "BOOTH_APPLICATION", "COMPLETED")).thenReturn(true);
+        assertThatThrownBy(() -> paymentService.savePayment(request, 300L))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("이미 결제");
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    void savePaymentFromEmailAllowsEventManagerWhoAppliedForBanner() {
+        stubPaymentCreation("BANNER_APPLICATION", userEntity(300L, "manager@example.com", "EVENT_MANAGER"));
+        stubBanner(bannerApplication(10L, 300L));
+        when(eventRepository.findById(1L)).thenReturn(Optional.of(event(1L, 300L)));
+
+        assertThat(paymentService.savePaymentFromEmail(paymentRequest("BANNER_APPLICATION", 10L)).getAmount())
+                .isEqualByComparingTo("100");
+    }
+
+    @Test
+    void savePaymentRejectsEventManagerPayingForAnotherApplicantsBanner() {
+        stubPaymentCreation("BANNER_APPLICATION", userEntity(300L, "manager@example.com", "EVENT_MANAGER"));
+        stubBanner(bannerApplication(10L, 999L));
+
+        assertThatThrownBy(() -> paymentService.savePayment(paymentRequest("BANNER_APPLICATION", 10L), 300L))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    void processFreeTicketCannotCompletePaidApplications() {
+        stubPaymentCreation("BANNER_APPLICATION", userEntity(300L, "manager@example.com", "EVENT_MANAGER"));
+        stubBanner(bannerApplication(10L, 300L));
+        PaymentRequestDto free = paymentRequest("BANNER_APPLICATION", 10L);
+        free.setPrice(BigDecimal.ZERO);
+
+        assertThatThrownBy(() -> paymentService.processFreeTicket(free, 300L))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    void completePublicPaymentRejectsStoredAmountBelowApplicationPrice() {
+        // 수정 이전에 1원으로 저장된 PENDING 결제가 남아 있는 경우
+        Payment payment = pendingPayment("merchant-public", 300L, 10L, "BOOTH_APPLICATION", null);
+        payment.setAmount(BigDecimal.ONE);
+        stubBooth(boothApplication(10L, "booth@example.com"));
+        when(paymentRepository.findByMerchantUidForUpdate("merchant-public")).thenReturn(Optional.of(payment));
+
+        assertThatThrownBy(() -> paymentService.completePublicPayment(publicCompleteRequest(), "BOOTH_APPLICATION"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("신청 금액");
+        verify(iamportPaymentVerifier, never()).findPayment(any());
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    void completePublicPaymentRejectsWhenPgPaidLessThanApplicationPrice() {
+        Payment payment = pendingPayment("merchant-public", 300L, 10L, "BANNER_APPLICATION", null);
+        stubBanner(bannerApplication(10L, 300L));
+        when(paymentRepository.findByMerchantUidForUpdate("merchant-public")).thenReturn(Optional.of(payment));
+        when(iamportPaymentVerifier.findPayment("imp-public"))
+                .thenReturn(new IamportPaymentInfo("imp-public", "merchant-public", "paid", BigDecimal.ONE));
+
+        assertThatThrownBy(() -> paymentService.completePublicPayment(publicCompleteRequest(), "BANNER_APPLICATION"))
+                .isInstanceOf(IllegalStateException.class);
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    void completePublicPaymentRejectsUnapprovedApplication() {
+        Payment payment = pendingPayment("merchant-public", 300L, 10L, "BANNER_APPLICATION", null);
+        BannerApplication application = bannerApplication(10L, 300L);
+        application.setStatusCode(applyStatus("REJECTED"));
+        stubBanner(application);
+        when(paymentRepository.findByMerchantUidForUpdate("merchant-public")).thenReturn(Optional.of(payment));
+
+        assertThatThrownBy(() -> paymentService.completePublicPayment(publicCompleteRequest(), "BANNER_APPLICATION"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("승인");
+        verify(paymentRepository, never()).save(any());
     }
 
     @Test
@@ -1228,6 +1362,9 @@ class PaymentServiceAuthorizationTest {
         return BannerApplication.builder()
                 .id(applicationId)
                 .applicantId(new Users(applicantUserId))
+                .event(event(1L, 100L))
+                .statusCode(applyStatus("APPROVED"))
+                .totalAmount(100)
                 .build();
     }
 
@@ -1235,7 +1372,56 @@ class PaymentServiceAuthorizationTest {
         BoothApplication boothApplication = new BoothApplication();
         boothApplication.setId(applicationId);
         boothApplication.setBoothEmail(boothEmail);
+        boothApplication.setEvent(event(1L, 100L));
+        BoothType boothType = new BoothType();
+        boothType.setPrice(100);
+        boothApplication.setBoothType(boothType);
+        boothApplication.setBoothApplicationStatusCode(boothStatus("APPROVED"));
+        boothApplication.setBoothPaymentStatusCode(boothPaymentStatus("PENDING"));
         return boothApplication;
+    }
+
+    private ApplyStatusCode applyStatus(String code) {
+        ApplyStatusCode status = new ApplyStatusCode();
+        ReflectionTestUtils.setField(status, "code", code);
+        return status;
+    }
+
+    private BoothApplicationStatusCode boothStatus(String code) {
+        BoothApplicationStatusCode status = new BoothApplicationStatusCode();
+        ReflectionTestUtils.setField(status, "code", code);
+        return status;
+    }
+
+    private BoothPaymentStatusCode boothPaymentStatus(String code) {
+        BoothPaymentStatusCode status = new BoothPaymentStatusCode();
+        ReflectionTestUtils.setField(status, "code", code);
+        return status;
+    }
+
+    private void stubBooth(BoothApplication application) {
+        lenient().when(boothApplicationRepository.findById(10L)).thenReturn(Optional.of(application));
+        lenient().when(boothApplicationRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(application));
+    }
+
+    private void stubBanner(BannerApplication application) {
+        lenient().when(bannerApplicationRepository.findById(10L)).thenReturn(Optional.of(application));
+        lenient().when(bannerApplicationRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(application));
+    }
+
+    private void stubPaymentCreation(String targetCode, Users user) {
+        lenient().when(userRepository.findById(user.getUserId())).thenReturn(Optional.of(user));
+        lenient().when(userRepository.findByEmail(user.getEmail())).thenReturn(Optional.of(user));
+        lenient().when(paymentTargetTypeRepository.findByPaymentTargetCode(targetCode))
+                .thenReturn(Optional.of(targetType(targetCode)));
+        lenient().when(paymentTypeCodeRepository.getReferenceByCode("CARD")).thenReturn(paymentTypeCode());
+        PaymentStatusCode pending = paymentStatusCode("PENDING");
+        lenient().when(paymentStatusCodeRepository.getReferenceByCode("PENDING")).thenReturn(pending);
+        lenient().when(paymentRepository.save(any(Payment.class))).thenAnswer(invocation -> {
+            Payment payment = invocation.getArgument(0);
+            payment.setPaymentId(1L);
+            return payment;
+        });
     }
 
     private Users userEntity(Long userId, String email) {

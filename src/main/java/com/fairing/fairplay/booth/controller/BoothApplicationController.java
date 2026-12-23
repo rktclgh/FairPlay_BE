@@ -1,7 +1,7 @@
 package com.fairing.fairplay.booth.controller;
 
 import com.fairing.fairplay.booth.dto.*;
-import com.fairing.fairplay.booth.repository.BoothRepository;
+import com.fairing.fairplay.booth.repository.BoothApplicationRepository;
 import com.fairing.fairplay.booth.service.BoothApplicationService;
 import com.fairing.fairplay.common.exception.CustomException;
 import com.fairing.fairplay.core.etc.FunctionAuth;
@@ -24,10 +24,11 @@ public class BoothApplicationController {
 
     private final BoothApplicationService boothApplicationService;
     private final EventRepository eventRepository;
-    private final BoothRepository boothRepository;
+    private final BoothApplicationRepository boothApplicationRepository;
 
     // 공통 권한 체크 메서드
     private void checkEventManager(Long eventId, CustomUserDetails user) {
+        requireLogin(user);
         Long managerId = eventRepository.findManagerUserIdByEventId(eventId)
                 .orElseThrow(() -> new CustomException(HttpStatus.NOT_FOUND, "해당 행사를 찾을 수 없습니다."));
         if (!managerId.equals(user.getUserId())) {
@@ -37,15 +38,17 @@ public class BoothApplicationController {
         }
     }
 
-    private void checkBoothManager(Long boothId, CustomUserDetails user) {
-        Long managerId = boothRepository.findBoothAdminUserIdById(boothId);
-        if (managerId == null) {
-            throw new CustomException(HttpStatus.NOT_FOUND, "해당 부스를 찾을 수 없습니다.");
+    // 경로의 행사에 속한 신청만 다룰 수 있도록 확인
+    private void requireApplicationInEvent(Long eventId, Long applicationId) {
+        if (!boothApplicationRepository.existsByIdAndEvent_EventId(applicationId, eventId)) {
+            throw new CustomException(HttpStatus.NOT_FOUND, "신청 정보를 찾을 수 없습니다.");
         }
-        if (!managerId.equals(user.getUserId())) {
-            log.info("담당 부스 관리자가 아님: managerId={}, userId={}",
-                    managerId, user.getUserId());
-            throw new CustomException(HttpStatus.FORBIDDEN, "접근 권한이 없습니다.");
+    }
+
+    // /api/events/*/booths/** 는 SecurityConfig에서 공개이므로 로그인 여부를 직접 확인
+    private void requireLogin(CustomUserDetails user) {
+        if (user == null) {
+            throw new CustomException(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다.");
         }
     }
 
@@ -76,6 +79,7 @@ public class BoothApplicationController {
             @PathVariable Long eventId,
             @PathVariable Long applicationId) {
         checkEventManager(eventId, user);
+        requireApplicationInEvent(eventId, applicationId);
 
         BoothApplicationResponseDto dto = boothApplicationService.getBoothApplication(applicationId);
         return ResponseEntity.ok(dto);
@@ -91,6 +95,7 @@ public class BoothApplicationController {
             @RequestBody BoothApplicationStatusUpdateDto dto) {
 
         checkEventManager(eventId, user);
+        requireApplicationInEvent(eventId, applicationId);
         boothApplicationService.updateStatus(applicationId, dto);
         return ResponseEntity.ok().build();
     }
@@ -105,6 +110,7 @@ public class BoothApplicationController {
             @RequestBody BoothPaymentStatusUpdateDto dto) {
 
         checkEventManager(eventId, user);
+        requireApplicationInEvent(eventId, applicationId);
         boothApplicationService.updatePaymentStatus(applicationId, dto);
         return ResponseEntity.ok().build();
     }
@@ -117,6 +123,8 @@ public class BoothApplicationController {
             @PathVariable Long eventId,
             @PathVariable Long applicationId) {
 
+        requireLogin(user);
+        requireApplicationInEvent(eventId, applicationId);
         boothApplicationService.cancelApplication(applicationId, user.getUserId());
         return ResponseEntity.ok().build();
     }

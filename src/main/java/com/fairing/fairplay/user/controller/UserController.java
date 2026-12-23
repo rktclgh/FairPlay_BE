@@ -3,10 +3,13 @@ package com.fairing.fairplay.user.controller;
 import com.fairing.fairplay.common.exception.CustomException;
 import com.fairing.fairplay.core.etc.FunctionAuth;
 import com.fairing.fairplay.core.security.CustomUserDetails;
+import com.fairing.fairplay.core.service.AuthRateLimitService;
+import com.fairing.fairplay.core.util.ClientIpResolver;
 import com.fairing.fairplay.event.repository.EventRepository;
 import com.fairing.fairplay.user.dto.*;
 import com.fairing.fairplay.user.repository.UserRepository;
 import com.fairing.fairplay.user.service.UserService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +29,7 @@ public class UserController {
     private final UserService userService;
     private final UserRepository userRepository;
     private final EventRepository eventRepository;
+    private final AuthRateLimitService authRateLimitService;
 
     private static final Integer ADMIN = 1; // 전체 관리자
     private static final Integer EVENT = 2; // 행사 관리자
@@ -75,7 +79,9 @@ public class UserController {
 
     // 임시 비밀번호 전송
     @PostMapping("/forgot-password")
-    public ResponseEntity<Void> forgotPassword(@RequestBody UserForgotPasswordRequestDto dto) {
+    public ResponseEntity<Void> forgotPassword(@RequestBody UserForgotPasswordRequestDto dto,
+                                               HttpServletRequest request) {
+        authRateLimitService.checkForgotPassword(dto.getEmail(), ClientIpResolver.resolve(request));
         userService.sendTemporaryPassword(dto.getEmail());
         return ResponseEntity.ok().build();
     }

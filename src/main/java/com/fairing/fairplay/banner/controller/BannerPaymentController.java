@@ -8,6 +8,7 @@ import com.fairing.fairplay.banner.service.BannerApplicationService;
 import com.fairing.fairplay.common.exception.CustomException;
 import com.fairing.fairplay.core.etc.FunctionAuth;
 import com.fairing.fairplay.core.security.CustomUserDetails;
+import com.fairing.fairplay.core.util.PersonalDataMasker;
 import com.fairing.fairplay.notification.dto.NotificationRequestDto;
 import com.fairing.fairplay.notification.service.NotificationService;
 import com.fairing.fairplay.payment.dto.PaymentRequestDto;
@@ -126,8 +127,8 @@ public class BannerPaymentController {
                 .title(application.getTitle())
                 .bannerType(application.getBannerType().getName())
                 .totalAmount(application.getTotalAmount())
-                .applicantName(applicant.getName())
-                .applicantEmail(applicant.getEmail())
+                .applicantName(PersonalDataMasker.maskName(applicant.getName()))
+                .applicantEmail(PersonalDataMasker.maskEmail(applicant.getEmail()))
                 .paymentStatus(paymentStatus)
                 .startDate(application.getStartDate())
                 .endDate(application.getEndDate())

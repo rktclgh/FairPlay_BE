@@ -36,6 +36,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -61,9 +62,12 @@ public class BoothCancelService {
     private final PaymentRepository paymentRepository;
     private final RefundService refundService;
     private final UserSessionRevocationService userSessionRevocationService;
+    private final BoothCancelTokenService boothCancelTokenService;
 
     @Transactional(readOnly = true)
-    public BoothCancelPageDto getBoothCancelInfo(Long applicationId) {
+    public BoothCancelPageDto getBoothCancelInfo(Long applicationId, String token) {
+        boothCancelTokenService.requireValid(applicationId, token);
+
         BoothApplication application = boothApplicationRepository.findById(applicationId)
                 .orElseThrow(() -> new CustomException(HttpStatus.NOT_FOUND, "부스 신청 정보를 찾을 수 없습니다."));
 
@@ -79,7 +83,7 @@ public class BoothCancelService {
                 .boothTypeSize(application.getBoothType().getSize())
                 .price(application.getBoothType().getPrice())
                 .managerName(application.getManagerName())
-                .contactEmail(application.getContactEmail())
+                .contactEmail(maskEmail(application.getContactEmail()))
                 .applicationStatus(application.getBoothApplicationStatusCode().getCode())
                 .paymentStatus(application.getBoothPaymentStatusCode().getCode())
                 .canCancel(canCancel)
@@ -88,13 +92,11 @@ public class BoothCancelService {
 
     @Transactional
     public void requestBoothCancel(Long applicationId, BoothCancelRequestDto cancelRequest) {
+        // 연락처 이메일은 공개 정보에 가까우므로 이메일로 보낸 서명 토큰으로만 본인을 확인한다.
+        boothCancelTokenService.requireValid(applicationId, cancelRequest.getToken());
+
         BoothApplication application = boothApplicationRepository.findById(applicationId)
                 .orElseThrow(() -> new CustomException(HttpStatus.NOT_FOUND, "부스 신청 정보를 찾을 수 없습니다."));
-
-        // 이메일 검증
-        if (!application.getContactEmail().equalsIgnoreCase(cancelRequest.getContactEmail())) {
-            throw new CustomException(HttpStatus.BAD_REQUEST, "등록된 연락처 이메일과 일치하지 않습니다.");
-        }
 
         // 취소 가능 상태 확인
         if (!"APPROVED".equals(application.getBoothApplicationStatusCode().getCode())) {
@@ -120,10 +122,11 @@ public class BoothCancelService {
             handlePaymentForCancellation(application);
 
             // 3. 부스 관리자 계정 및 부스 삭제
-            deleteBoothAndAdmin(application);
+            List<Booth> ownBooths = findOwnBooths(application);
+            deleteBoothAndAdmin(application, ownBooths);
 
             // 4. 부스 관련 파일 삭제
-            deleteBoothFiles(application);
+            deleteBoothFiles(application, ownBooths);
 
             // 5. 취소 확인 이메일 발송
             sendCancelConfirmationEmail(application, cancelRequest.getCancelReason());
@@ -140,22 +143,33 @@ public class BoothCancelService {
         }
     }
 
-    private void deleteBoothAndAdmin(BoothApplication application) {
+    // 제목은 다른 업체와 겹치거나 승인 후 바뀔 수 있으므로 담당자 계정으로 본인 부스를 찾는다.
+    private List<Booth> findOwnBooths(BoothApplication application) {
+        return boothRepository.findByEventAndIsDeletedFalse(application.getEvent()).stream()
+                .filter(booth -> booth.getBoothAdmin() != null
+                        && booth.getBoothAdmin().getUser() != null
+                        && application.getBoothEmail().equalsIgnoreCase(booth.getBoothAdmin().getUser().getEmail()))
+                .toList();
+    }
+
+    private static String maskEmail(String email) {
+        int at = email == null ? -1 : email.indexOf('@');
+        return at < 1 ? "***" : email.charAt(0) + "***" + email.substring(at);
+    }
+
+    private void deleteBoothAndAdmin(BoothApplication application, List<Booth> ownBooths) {
         try {
             // 부스 관리자 계정 조회
             Users adminUser = userRepository.findByEmail(application.getBoothEmail()).orElse(null);
             if (adminUser != null) {
                 // 1. 먼저 부스에서 booth_admin_id 참조를 null로 설정하고 삭제 처리
-                List<Booth> booths = boothRepository.findByEventAndIsDeletedFalse(application.getEvent());
-                booths.stream()
-                        .filter(booth -> booth.getBoothTitle().equals(application.getBoothTitle()))
-                        .forEach(booth -> {
-                            // 외래 키 참조를 제거
-                            booth.setBoothAdmin(null);
-                            booth.setIsDeleted(true);
-                            boothRepository.save(booth);
-                            log.info("부스 삭제 완료 - BoothId: {}", booth.getId());
-                        });
+                ownBooths.forEach(booth -> {
+                    // 외래 키 참조를 제거
+                    booth.setBoothAdmin(null);
+                    booth.setIsDeleted(true);
+                    boothRepository.save(booth);
+                    log.info("부스 삭제 완료 - BoothId: {}", booth.getId());
+                });
 
                 // 2. 그 다음 BoothAdmin 엔티티 삭제
                 BoothAdmin boothAdmin = boothAdminRepository.findByUser(adminUser).orElse(null);
@@ -189,7 +203,7 @@ public class BoothCancelService {
         }
     }
 
-    private void deleteBoothFiles(BoothApplication application) {
+    private void deleteBoothFiles(BoothApplication application, List<Booth> ownBooths) {
         try {
             // 부스 신청 관련 파일 삭제
             List<File> filesToDelete = fileRepository.findByTargetTypeAndTargetId("BOOTH_APPLICATION", application.getId());
@@ -198,15 +212,12 @@ public class BoothCancelService {
             }
 
             // 부스 관련 파일 삭제 (부스가 생성된 경우)
-            List<Booth> booths = boothRepository.findByEventAndIsDeletedFalse(application.getEvent());
-            booths.stream()
-                    .filter(booth -> booth.getBoothTitle().equals(application.getBoothTitle()))
-                    .forEach(booth -> {
-                        List<File> boothFiles = fileRepository.findByTargetTypeAndTargetId("BOOTH", booth.getId());
-                        for (File file : boothFiles) {
-                            fileService.deleteFile(file.getId());
-                        }
-                    });
+            ownBooths.forEach(booth -> {
+                List<File> boothFiles = fileRepository.findByTargetTypeAndTargetId("BOOTH", booth.getId());
+                for (File file : boothFiles) {
+                    fileService.deleteFile(file.getId());
+                }
+            });
 
             log.info("부스 관련 파일 삭제 완료 - ApplicationId: {}", application.getId());
         } catch (Exception e) {
@@ -237,11 +248,14 @@ public class BoothCancelService {
                     "BOOTH_APPLICATION", application.getId());
             
             for (Payment payment : payments) {
-                if ("PAID".equals(payment.getPaymentStatusCode().getCode())) {
+                BigDecimal refunded = payment.getRefundedAmount() != null ? payment.getRefundedAmount() : BigDecimal.ZERO;
+                BigDecimal refundable = payment.getAmount().subtract(refunded);
+                // 결제 완료 상태 코드는 PAID가 아니라 COMPLETED. 여기서는 환불 '요청'만 만들고 실제 환불은 관리자 승인 후 진행된다.
+                if ("COMPLETED".equals(payment.getPaymentStatusCode().getCode()) && refundable.signum() > 0) {
                     // 결제 완료된 건에 대해 자동 환불 요청 생성
                     try {
                         PaymentRequestDto refundRequest = new PaymentRequestDto();
-                        refundRequest.setRefundRequestAmount(payment.getAmount());
+                        refundRequest.setRefundRequestAmount(refundable);
                         refundRequest.setReason("부스 취소에 따른 자동 환불");
                         
                         refundService.requestRefund(payment.getPaymentId(), refundRequest, payment.getUser().getUserId());

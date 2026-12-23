@@ -19,6 +19,9 @@ import java.util.Random;
 @RequiredArgsConstructor
 @Slf4j
 public class EmailVerificationService {
+    // 인증 후 가입을 마칠 때까지 허용하는 시간
+    private static final long VERIFIED_VALID_MINUTES = 30;
+
     private final EmailVerificationRepository verificationRepository;
     private final EmailServiceFactory emailServiceFactory; // 변경
 
@@ -35,7 +38,7 @@ public class EmailVerificationService {
                 .build();
         verificationRepository.save(entity);
 
-        log.info("[이메일 인증] 인증코드 발송 - email={}, code= {}", dto.getEmail(), code);
+        log.info("[이메일 인증] 인증코드 발송 - email={}", dto.getEmail());
 
         // 책임 분리: email 모듈에서 인증 메일 발송
         emailServiceFactory.getService(EmailServiceFactory.EmailType.VERIFICATION)
@@ -48,10 +51,6 @@ public class EmailVerificationService {
         EmailVerification entity = verificationRepository.findByEmail(dto.getEmail())
                 .orElseThrow(() -> new CustomException(HttpStatus.NOT_FOUND, "인증 요청을 찾을 수 없습니다."));
 
-        if (entity.getVerified()) {
-            return; // 이미 인증됨
-        }
-
         if (entity.getExpiresAt().isBefore(LocalDateTime.now())) {
             throw new CustomException(HttpStatus.GONE, "인증 코드가 만료되었습니다. 다시 요청해주세요.");
         }
@@ -60,9 +59,24 @@ public class EmailVerificationService {
             throw new CustomException(HttpStatus.BAD_REQUEST, "인증번호가 일치하지 않습니다.");
         }
 
+        if (entity.getVerified()) {
+            return; // 이미 인증됨
+        }
+
         entity.setVerified(true);
+        entity.setExpiresAt(LocalDateTime.now().plusMinutes(VERIFIED_VALID_MINUTES));
         verificationRepository.save(entity);
         log.info("[이메일 인증] {} 인증 성공", dto.getEmail());
+    }
+
+    // 회원가입 시 인증 완료 여부를 확인하고, 재사용되지 않도록 인증 기록을 소비한다.
+    @Transactional
+    public void consumeVerifiedEmail(String email) {
+        EmailVerification entity = verificationRepository.findByEmail(email)
+                .filter(verification -> Boolean.TRUE.equals(verification.getVerified()))
+                .filter(verification -> verification.getExpiresAt().isAfter(LocalDateTime.now()))
+                .orElseThrow(() -> new CustomException(HttpStatus.BAD_REQUEST, "이메일 인증이 필요합니다. 인증을 다시 진행해주세요."));
+        verificationRepository.delete(entity);
     }
 
     private String generateCode() {

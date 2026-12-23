@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 
@@ -51,6 +52,9 @@ public class AiChatWebSocketController {
             
             log.info("AI 채팅 사용자 메시지 처리 완료");
 
+        } catch (AccessDeniedException e) {
+            // 참여하지 않은 방에는 오류 메시지도 보내지 않는다.
+            log.warn("AI 채팅 접근 거부 - roomId={}", message.getChatRoomId());
         } catch (Exception e) {
             log.error("AI 채팅 처리 중 오류 발생", e);
             sendErrorMessage(message.getChatRoomId(), "AI 응답 생성 중 오류가 발생했습니다: " + e.getMessage());

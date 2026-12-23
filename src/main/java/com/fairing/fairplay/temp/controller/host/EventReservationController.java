@@ -1,5 +1,8 @@
 package com.fairing.fairplay.temp.controller.host;
 
+import com.fairing.fairplay.core.security.CustomUserDetails;
+import com.fairing.fairplay.event.service.EventAccessGuard;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import java.util.List;
 
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,14 +22,21 @@ import lombok.RequiredArgsConstructor;
 public class EventReservationController {
 
     private final HostEventReservationRepository hostEventReservationRepository;
+    private final EventAccessGuard eventAccessGuard;
 
     @GetMapping("/get-event-reservation-statistics/{userId}")
-    public HostEventReservationDto getHostEventReservationStatistics(@PathVariable Long userId) {
+    public HostEventReservationDto getHostEventReservationStatistics(
+            @PathVariable Long userId,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        eventAccessGuard.requireAdminOrSelf(userId, userDetails);
         return hostEventReservationRepository.getHostEventReservationStatistics(userId);
     }
 
     @GetMapping("/get-daily-trend/{userId}")
-    public List<DailyTrendDto> getDailyTrend(@PathVariable Long userId) {
+    public List<DailyTrendDto> getDailyTrend(
+            @PathVariable Long userId,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        eventAccessGuard.requireAdminOrSelf(userId, userDetails);
         return hostEventReservationRepository.getDailyTrend(userId);
     }
 

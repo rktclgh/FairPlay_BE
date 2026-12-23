@@ -5,6 +5,7 @@ import com.fairing.fairplay.core.security.CustomUserDetails;
 import com.fairing.fairplay.event.dto.EventApplyProcessDto;
 import com.fairing.fairplay.event.dto.EventApplyRequestDto;
 import com.fairing.fairplay.event.dto.EventApplyResponseDto;
+import com.fairing.fairplay.event.dto.EventApplyStatusDto;
 import com.fairing.fairplay.event.service.EventApplyService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,8 +15,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/events")
@@ -36,16 +35,12 @@ public class EventApplyController {
 
     // 신청 상태 확인 (이메일로 조회)
     @GetMapping("/apply/check")
-    public ResponseEntity<EventApplyResponseDto> checkApplicationStatus(
+    public ResponseEntity<EventApplyStatusDto> checkApplicationStatus(
             @RequestParam String eventEmail) {
 
-        Optional<EventApplyResponseDto> eventApply = eventApplyService.findResponseByEventEmail(eventEmail);
-
-        if (eventApply.isPresent()) {
-            return ResponseEntity.ok(eventApply.get());
-        } else {
-            return ResponseEntity.notFound().build();
-        }
+        return eventApplyService.findStatusByEventEmail(eventEmail)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     // 행사 신청 목록 조회 (관리자용)

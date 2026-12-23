@@ -47,6 +47,11 @@ public class BoothPaymentController {
             @RequestBody PaymentRequestDto paymentRequestDto,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         
+        // 대시보드는 paymentTargetType=BOOTH와 부스 ID를 보내므로 신청 ID로 바꿔 저장
+        if ("BOOTH".equals(paymentRequestDto.getPaymentTargetType()) && paymentRequestDto.getTargetId() != null) {
+            paymentRequestDto.setTargetId(boothApplicationService.findApprovedApplicationIdByBooth(
+                    paymentRequestDto.getTargetId(), userDetails.getUserId()));
+        }
         paymentRequestDto.setPaymentTargetType("BOOTH_APPLICATION");
         PaymentResponseDto savedPayment = paymentService.savePayment(paymentRequestDto, userDetails.getUserId());
         return ResponseEntity.ok(savedPayment);

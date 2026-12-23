@@ -472,27 +472,6 @@ public class BannerApplicationService {
         }
     }
 
-    /** 실제 결제 완료 처리 → Payment 상태 업데이트 + 배너 활성화 */
-    @Transactional
-    public void completePayment(Long appId, String impUid) {
-        // Payment 조회 및 상태 업데이트
-        Payment payment = paymentRepository.findByTargetIdAndPaymentTargetType_PaymentTargetCode(appId, "BANNER_APPLICATION")
-                .orElseThrow(() -> new IllegalArgumentException("해당 배너 신청의 결제 정보를 찾을 수 없습니다: " + appId));
-        
-        PaymentStatusCode paidStatusCode = paymentStatusCodeRepository.findByCode("COMPLETED")
-                .orElseThrow(() -> new IllegalStateException("PAID 결제 상태가 존재하지 않습니다"));
-        
-        payment.setPaymentStatusCode(paidStatusCode);
-        payment.setImpUid(impUid);
-        payment.setPaidAt(LocalDateTime.now());
-        paymentRepository.save(payment);
-        
-        // 배너 슬롯 활성화 (기존 activateBannerSlots 메서드 활용)
-        activateBannerSlots(appId);
-        
-        System.out.println("배너 결제 완료 처리 완료 - appId: " + appId + ", impUid: " + impUid);
-    }
-
         // com.fairing.fairplay.banner.service.BannerApplicationService
         @Transactional
         public void reject (Long appId, Long adminId, String reason){
@@ -903,7 +882,9 @@ public class BannerApplicationService {
              * 현재는 markPaid에서 승인과 결제를 동시에 처리하지만, 
              * 향후 부스처럼 승인 → 결제 → 활성화 순서로 변경할 때를 대비
              */
+            @Transactional
             public void activateBannerSlots(Long appId) {
+                requireApprovedAndFullyPaid(appId);
                 try {
                     // 배너 신청 정보 조회
                     Map<String, Object> app = jdbc.queryForMap("""
@@ -1024,6 +1005,25 @@ public class BannerApplicationService {
                 } catch (Exception e) {
                     System.err.println("배너 슬롯 활성화 실패 - appId: " + appId +
                                      ", error: " + e.getMessage());
+                    throw e; // 일부 슬롯만 활성화된 상태로 커밋되지 않도록 롤백
+                }
+            }
+
+            private void requireApprovedAndFullyPaid(Long appId) {
+                BannerApplication application = bannerApplicationRepository.findById(appId)
+                        .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 배너 신청입니다: " + appId));
+                if (application.getStatusCode() == null || !"APPROVED".equals(application.getStatusCode().getCode())) {
+                    throw new IllegalStateException("승인되지 않은 배너 신청은 활성화할 수 없습니다.");
+                }
+                BigDecimal totalAmount = BigDecimal.valueOf(application.getTotalAmount());
+                boolean fullyPaid = paymentRepository
+                        .findByPaymentTargetType_PaymentTargetCodeAndTargetId("BANNER_APPLICATION", appId).stream()
+                        .anyMatch(payment -> payment.getPaymentStatusCode() != null
+                                && "COMPLETED".equals(payment.getPaymentStatusCode().getCode())
+                                && payment.getAmount() != null
+                                && payment.getAmount().compareTo(totalAmount) >= 0);
+                if (!fullyPaid) {
+                    throw new IllegalStateException("결제가 완료되지 않은 배너 신청은 활성화할 수 없습니다.");
                 }
             }
 
