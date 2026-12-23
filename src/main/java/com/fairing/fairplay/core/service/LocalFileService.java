@@ -3,6 +3,7 @@ package com.fairing.fairplay.core.service;
 import com.fairing.fairplay.common.exception.CustomException;
 import com.fairing.fairplay.core.dto.FileUploadResponseDto;
 import com.fairing.fairplay.core.util.TempUploadKeyPolicy;
+import com.fairing.fairplay.core.util.UploadFilePolicy;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.IOUtils;
@@ -28,7 +29,6 @@ import java.nio.file.attribute.BasicFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -44,10 +44,7 @@ public class LocalFileService {
 
     // 파일 임시 저장
     public FileUploadResponseDto uploadTemp(MultipartFile file) {
-        String ext = Optional.ofNullable(file.getOriginalFilename())
-                .filter(f -> f.contains("."))
-                .map(f -> f.substring(f.lastIndexOf('.')))
-                .orElse("");
+        String ext = UploadFilePolicy.requireAllowed(file.getOriginalFilename(), file.getContentType());
         String uuid = UUID.randomUUID().toString();
         String key = TempUploadKeyPolicy.newPrivateTempPrefix() + uuid + ext;
         

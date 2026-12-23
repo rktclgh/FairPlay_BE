@@ -189,6 +189,8 @@ public class EventApplyService {
                     default:
                         log.warn("Unknown file usage '{}' for temp key {}", fileDto.getUsage(), fileDto.getS3Key());
                 }
+            } catch (CustomException e) {
+                throw e;
             } catch (Exception e) {
                 log.error("Error processing temporary file with key {}: {}", fileDto.getS3Key(), e.getMessage(), e);
                 throw new CustomException(HttpStatus.INTERNAL_SERVER_ERROR, "파일 처리 중 오류가 발생했습니다: " + fileDto.getOriginalFileName());
