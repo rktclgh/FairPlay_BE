@@ -9,6 +9,7 @@ import com.fairing.fairplay.core.service.LocalFileService;
 // import com.fairing.fairplay.core.service.AwsS3Service;
 import com.fairing.fairplay.event.dto.EventApplyRequestDto;
 import com.fairing.fairplay.event.dto.EventApplyResponseDto;
+import com.fairing.fairplay.event.dto.EventApplyStatusDto;
 import com.fairing.fairplay.event.entity.*;
 import com.fairing.fairplay.event.repository.*;
 import com.fairing.fairplay.file.dto.S3UploadRequestDto;
@@ -348,9 +349,9 @@ public class EventApplyService {
     }
 
     @Transactional(readOnly = true)
-    public Optional<EventApplyResponseDto> findResponseByEventEmail(String eventEmail) {
+    public Optional<EventApplyStatusDto> findStatusByEventEmail(String eventEmail) {
         return eventApplyRepository.findByEventEmailForResponse(eventEmail)
-                .map(EventApplyResponseDto::from);
+                .map(EventApplyStatusDto::from);
     }
 
     private EventAdmin createEventAdminAccount(EventApply eventApply, String tempPassword) {

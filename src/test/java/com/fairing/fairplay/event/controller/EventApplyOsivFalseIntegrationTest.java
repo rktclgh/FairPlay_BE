@@ -21,6 +21,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -58,7 +61,13 @@ class EventApplyOsivFalseIntegrationTest {
                 .andExpect(jsonPath("$.statusName").value("처리 대기"))
                 .andExpect(jsonPath("$.locationName").value("OSIV 테스트홀"))
                 .andExpect(jsonPath("$.mainCategoryName").value("박람회"))
-                .andExpect(jsonPath("$.subCategoryName").value("IT"));
+                .andExpect(jsonPath("$.subCategoryName").value("IT"))
+                .andExpect(content().string(not(containsString("신청 담당자"))))
+                .andExpect(content().string(not(containsString("manager@example.com"))))
+                .andExpect(content().string(not(containsString("010-1111-2222"))))
+                .andExpect(content().string(not(containsString("123-45-67890"))))
+                .andExpect(jsonPath("$.managerName").doesNotExist())
+                .andExpect(jsonPath("$.fileUrl").doesNotExist());
     }
 
     private void persistEventApplyFixture() {
