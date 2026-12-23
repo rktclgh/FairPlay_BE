@@ -6,9 +6,11 @@ import com.fairing.fairplay.core.dto.LoginRequest;
 import com.fairing.fairplay.core.dto.LoginResponse;
 import com.fairing.fairplay.core.dto.RefreshTokenRequest;
 import com.fairing.fairplay.core.security.CustomUserDetails;
+import com.fairing.fairplay.core.service.AuthRateLimitService;
 import com.fairing.fairplay.core.service.AuthService;
 import com.fairing.fairplay.core.service.RefreshTokenService;
 import com.fairing.fairplay.core.service.SessionService;
+import com.fairing.fairplay.core.util.ClientIpResolver;
 import com.fairing.fairplay.user.dto.UserResponseDto;
 import com.fairing.fairplay.user.service.UserService;
 import jakarta.servlet.http.Cookie;
@@ -34,6 +36,7 @@ public class AuthController {
     private final RefreshTokenService refreshTokenService;
     private final SessionService sessionService;
     private final UserService userService;
+    private final AuthRateLimitService authRateLimitService;
 
     @Value("${app.environment:dev}")
     private String environment;
@@ -42,8 +45,11 @@ public class AuthController {
     private static final int COOKIE_MAX_AGE = 604800; // 7일 (7 * 24 * 60 * 60)
 
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@RequestBody @Valid LoginRequest request, HttpServletResponse httpResponse) {
+    public ResponseEntity<LoginResponse> login(@RequestBody @Valid LoginRequest request,
+                                               HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+        authRateLimitService.checkLogin(request.getEmail(), ClientIpResolver.resolve(httpRequest));
         LoginResponse response = authService.login(request);
+        authRateLimitService.resetLogin(request.getEmail());
 
         // Redis 세션 생성
         String sessionId = createSessionOrDeleteRefreshToken(response);
