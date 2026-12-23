@@ -28,24 +28,6 @@ public class ReservationController {
 
     private final ReservationService reservationService;
 
-    // 박람회(행사) 예약 신청
-    @PostMapping
-    public ResponseEntity<ReservationResponseDto> createReservation(@RequestBody ReservationRequestDto requestDto,
-            @PathVariable Long eventId,
-            @AuthenticationPrincipal CustomUserDetails userDetails,
-            @RequestParam Long paymentId
-                                                                    ) {
-        System.out.println("🔶 [ReservationController] createReservation 호출됨 - eventId: " + eventId + 
-                ", paymentId: " + paymentId + ", scheduleId: " + requestDto.getScheduleId() + 
-                ", ticketId: " + requestDto.getTicketId());
-                
-        Long userId = userDetails.getUserId();
-        requestDto.setEventId(eventId);
-        ReservationResponseDto response = reservationService.createReservationResponse(requestDto, userId, paymentId);
-
-        return ResponseEntity.ok(response);
-    }
-
     // 박람회(행사) 예약 상세 조회
     @GetMapping("/{reservationId}")
     public ResponseEntity<ReservationResponseDto> getReservationById(@PathVariable Long eventId,
