@@ -1,5 +1,12 @@
 package com.fairing.fairplay.reservation.service;
 
+import com.fairing.fairplay.common.exception.CustomException;
+import com.fairing.fairplay.reservation.controller.ReservationController;
+import com.fairing.fairplay.reservation.dto.ReservationRequestDto;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.PostMapping;
+import java.util.function.Consumer;
+import static org.mockito.Mockito.verifyNoInteractions;
 import com.fairing.fairplay.ai.rag.service.RagIndexingEventPublisher;
 import com.fairing.fairplay.attendee.repository.AttendeeRepository;
 import com.fairing.fairplay.core.security.CustomUserDetails;
@@ -262,6 +269,80 @@ class ReservationServiceAuthorizationTest {
                 .hasMessageContaining("예약 ID");
 
         verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
+    void updateReservationRefusesChangingPaidTermsWithoutPayment() {
+        Reservation reservation = paidReservation();
+        when(reservationRepository.findById(10L)).thenReturn(Optional.of(reservation));
+
+        for (var change : List.<Consumer<ReservationRequestDto>>of(
+                dto -> dto.setTicketId(99L),
+                dto -> dto.setScheduleId(99L),
+                dto -> dto.setQuantity(5),
+                dto -> dto.setQuantity(-1),
+                dto -> dto.setPrice(0))) {
+            ReservationRequestDto requestDto = unchangedUpdate();
+            change.accept(requestDto);
+            assertThatThrownBy(() -> reservationService.updateReservation(requestDto, 300L))
+                    .isInstanceOfSatisfying(CustomException.class,
+                            e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+        }
+
+        assertThat(reservation.getQuantity()).isEqualTo(1);
+        assertThat(reservation.getPrice()).isEqualTo(1000);
+        verify(reservationRepository, never()).save(any());
+        verifyNoInteractions(scheduleTicketRepository);
+    }
+
+    @Test
+    void updateReservationWithUnchangedTermsStillSucceeds() {
+        Reservation reservation = paidReservation();
+        when(reservationRepository.findById(10L)).thenReturn(Optional.of(reservation));
+        when(reservationRepository.save(reservation)).thenReturn(reservation);
+
+        assertThat(reservationService.updateReservation(unchangedUpdate(), 300L)).isSameAs(reservation);
+        verifyNoInteractions(scheduleTicketRepository);
+    }
+
+    @Test
+    void createReservationRejectsNonPositiveQuantity() {
+        for (int quantity : new int[] {0, -3}) {
+            ReservationRequestDto requestDto = unchangedUpdate();
+            requestDto.setQuantity(quantity);
+            assertThatThrownBy(() -> reservationService.createReservation(requestDto, 300L, 500L))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("수량");
+        }
+        verifyNoInteractions(scheduleTicketRepository, reservationRepository);
+    }
+
+    @Test
+    void reservationsCannotBeCreatedDirectlyOverHttp() {
+        assertThat(ReservationController.class.getDeclaredMethods())
+                .noneMatch(method -> method.isAnnotationPresent(PostMapping.class)
+                        && method.getAnnotation(PostMapping.class).value().length == 0);
+    }
+
+    private Reservation paidReservation() {
+        Reservation reservation = reservation(10L, 1L, 300L, 100L);
+        Ticket ticket = new Ticket();
+        ticket.setTicketId(5L);
+        reservation.setTicket(ticket);
+        reservation.setQuantity(1);
+        reservation.setPrice(1000);
+        reservation.setReservationStatusCode(new ReservationStatusCode(ReservationStatusCodeEnum.CONFIRMED.getId()));
+        return reservation;
+    }
+
+    private ReservationRequestDto unchangedUpdate() {
+        ReservationRequestDto requestDto = new ReservationRequestDto();
+        requestDto.setReservationId(10L);
+        requestDto.setEventId(1L);
+        requestDto.setTicketId(5L);
+        requestDto.setQuantity(1);
+        requestDto.setPrice(1000);
+        return requestDto;
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.fairing.fairplay.reservation.service;
 import com.fairing.fairplay.ai.rag.service.RagIndexingEventPublisher;
 import com.fairing.fairplay.attendee.entity.Attendee;
 import com.fairing.fairplay.attendee.repository.AttendeeRepository;
+import com.fairing.fairplay.common.exception.CustomException;
 import com.fairing.fairplay.core.security.CustomUserDetails;
 import com.fairing.fairplay.event.entity.Event;
 import com.fairing.fairplay.event.repository.EventTicketRepository;
@@ -39,6 +40,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -84,6 +86,10 @@ public class ReservationService {
         System.out.println("🔵 [ReservationService] createReservation 호출 - userId: " + userId + 
                 ", paymentId: " + paymentId + ", eventId: " + requestDto.getEventId() + 
                 ", scheduleId: " + requestDto.getScheduleId() + ", ticketId: " + requestDto.getTicketId());
+
+        if (requestDto.getQuantity() <= 0) {
+            throw new IllegalArgumentException("예약 수량은 1 이상이어야 합니다.");
+        }
 
         Event event = eventRepository.findById(requestDto.getEventId())
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 EVENT ID: " + requestDto.getEventId()));
@@ -155,12 +161,6 @@ public class ReservationService {
         ragIndexingEventPublisher.reservationChanged(savedReservation.getReservationId());
 
         return savedReservation;
-    }
-
-    @Transactional
-    public ReservationResponseDto createReservationResponse(ReservationRequestDto requestDto, Long userId, Long paymentId) {
-        Reservation reservation = createReservation(requestDto, userId, paymentId);
-        return toResponseDto(reservation);
     }
 
     // 결제가 있는 예약 생성 (결제 우선 플로우)
@@ -290,62 +290,9 @@ public class ReservationService {
             throw new IllegalStateException("행사가 이미 시작되어 수정이 불가능합니다.");
         }
 
-        // 새로운 티켓 정보 확인 (티켓 변경이 있는 경우)
-        Ticket newTicket = null;
-        if (requestDto.getTicketId() != null && !requestDto.getTicketId().equals(existingReservation.getTicket().getTicketId())) {
-            newTicket = findTicketForEvent(requestDto.getEventId(), requestDto.getTicketId());
-        }
+        // 티켓·회차·수량·가격은 결제와 재고에 묶여 있으므로 결제 없이 바꿀 수 없다.
+        requirePaidTermsUnchanged(existingReservation, requestDto);
 
-        // 수량 변경이나 티켓 변경이 있는 경우 재고 처리
-        if (existingReservation.getSchedule() != null) {
-            // 🔒 기존 예약 재고 복원 (원자적 처리)
-            scheduleTicketRepository.increaseStock(
-                    existingReservation.getTicket().getTicketId(),
-                    existingReservation.getSchedule().getScheduleId(),
-                    existingReservation.getQuantity()
-            );
-
-            // 새로운 예약에 대한 재고 확인 및 차감
-            Ticket targetTicket = newTicket != null ? newTicket : existingReservation.getTicket();
-            ScheduleTicketId newScheduleTicketId = new ScheduleTicketId(
-                    targetTicket.getTicketId(),
-                    existingReservation.getSchedule().getScheduleId()
-            );
-            
-            // 판매 기간 확인을 위해 락으로 조회
-            ScheduleTicket newScheduleTicket = scheduleTicketRepository.findByIdWithPessimisticLock(newScheduleTicketId)
-                    .orElseThrow(() -> new IllegalArgumentException("해당 일정에 대한 티켓이 존재하지 않습니다."));
-
-            // 판매 기간 확인
-            LocalDateTime now = LocalDateTime.now();
-            if (now.isBefore(newScheduleTicket.getSalesStartAt()) || now.isAfter(newScheduleTicket.getSalesEndAt())) {
-                throw new IllegalStateException("티켓 판매 기간이 아닙니다.");
-            }
-
-            // 🚀 원자적 재고 차감
-            int updatedRows = scheduleTicketRepository.decreaseStockIfAvailable(
-                    targetTicket.getTicketId(),
-                    existingReservation.getSchedule().getScheduleId(),
-                    requestDto.getQuantity()
-            );
-            
-            if (updatedRows == 0) {
-                // 재고 부족으로 실패 - 이미 복원한 재고를 다시 차감
-                scheduleTicketRepository.decreaseStockIfAvailable(
-                        existingReservation.getTicket().getTicketId(),
-                        existingReservation.getSchedule().getScheduleId(),
-                        existingReservation.getQuantity()
-                );
-                throw new IllegalStateException("재고가 부족합니다. 다시 시도해 주세요.");
-            }
-        }
-
-        // 예약 정보 업데이트
-        if (newTicket != null) {
-            existingReservation.setTicket(newTicket);
-        }
-        existingReservation.setQuantity(requestDto.getQuantity());
-        existingReservation.setPrice(requestDto.getPrice());
         existingReservation.setUpdatedAt(LocalDateTime.now());
 
         Reservation updatedReservation = reservationRepository.save(existingReservation);
@@ -355,6 +302,19 @@ public class ReservationService {
         ragIndexingEventPublisher.reservationChanged(updatedReservation.getReservationId());
 
         return updatedReservation;
+    }
+
+    private void requirePaidTermsUnchanged(Reservation reservation, ReservationRequestDto requestDto) {
+        Long ticketId = reservation.getTicket() != null ? reservation.getTicket().getTicketId() : null;
+        Long scheduleId = reservation.getSchedule() != null ? reservation.getSchedule().getScheduleId() : null;
+        boolean changed = (requestDto.getTicketId() != null && !requestDto.getTicketId().equals(ticketId))
+                || (requestDto.getScheduleId() != null && !requestDto.getScheduleId().equals(scheduleId))
+                || requestDto.getQuantity() != reservation.getQuantity()
+                || requestDto.getPrice() != reservation.getPrice();
+        if (changed) {
+            throw new CustomException(HttpStatus.FORBIDDEN,
+                    "티켓, 회차, 수량, 가격은 변경할 수 없습니다. 예약을 취소한 뒤 다시 결제해 주세요.");
+        }
     }
 
     @Transactional
