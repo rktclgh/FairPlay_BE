@@ -1,0 +1,264 @@
+package com.fairing.fairplay.scheduler;
+
+import com.fairing.fairplay.event.entity.Event;
+import com.fairing.fairplay.event.entity.EventDetail;
+import com.fairing.fairplay.event.entity.EventStatusCode;
+import com.fairing.fairplay.event.entity.EventVersion;
+import com.fairing.fairplay.event.entity.MainCategory;
+import com.fairing.fairplay.event.entity.RegionCode;
+import com.fairing.fairplay.event.entity.SubCategory;
+import com.fairing.fairplay.event.service.EventStatusScheduler;
+import com.fairing.fairplay.reservation.entity.Reservation;
+import com.fairing.fairplay.reservation.entity.ReservationStatusCode;
+import com.fairing.fairplay.settlement.entity.Settlement;
+import com.fairing.fairplay.settlement.service.SettlementBatchService;
+import com.fairing.fairplay.statistics.entity.reservation.EventTicketStatistics;
+import com.fairing.fairplay.statistics.service.reservation.StatisticsService;
+import com.fairing.fairplay.ticket.entity.EventSchedule;
+import com.fairing.fairplay.ticket.entity.Ticket;
+import com.fairing.fairplay.ticket.entity.TypesEnum;
+import com.fairing.fairplay.user.entity.Users;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.tuple;
+
+/**
+ * 야간 배치 회귀 테스트. 배치는 트랜잭션 밖(스케줄러 스레드)에서 시작하므로
+ * 테스트 메서드에 @Transactional을 붙이지 않는다. 붙이면 self-invocation 문제가 가려진다.
+ */
+abstract class NightlyBatchTestSupport {
+
+    @Autowired
+    private EventStatusScheduler eventStatusScheduler;
+
+    @Autowired
+    private StatisticsService statisticsService;
+
+    @Autowired
+    private SettlementBatchService settlementBatchService;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Test
+    void eventStatusBatchChangesStatusAndStoresReadableVersionSnapshot() {
+        LocalDate today = LocalDate.now();
+        Long endedEventId = transactionTemplate.execute(status ->
+                persistEvent("종료된 행사", today.minusDays(10), today.minusDays(5)).getEventId());
+        Long ongoingEventId = transactionTemplate.execute(status ->
+                persistEvent("진행 중인 행사", today.minusDays(1), today.plusDays(1)).getEventId());
+
+        eventStatusScheduler.updateEventStatuses();
+
+        assertThat(findStatusCode(endedEventId)).isEqualTo("ENDED");
+        assertThat(findStatusCode(ongoingEventId)).isEqualTo("ONGOING");
+
+        List<EventVersion> versions = transactionTemplate.execute(status -> entityManager
+                .createQuery("select v from EventVersion v where v.event.eventId = :eventId", EventVersion.class)
+                .setParameter("eventId", endedEventId)
+                .getResultList());
+        assertThat(versions).hasSize(1);
+        assertThat(versions.getFirst().getVersionNumber()).isEqualTo(1);
+        assertThat(versions.getFirst().getSnapshotAsDto().getTitleKr()).isEqualTo("종료된 행사");
+    }
+
+    @Test
+    void statisticsBatchMergesTicketsWithSameNameIntoOneRow() {
+        LocalDate targetDate = LocalDate.of(2026, 12, 1);
+        Long eventId = transactionTemplate.execute(status -> {
+            Event event = persistEvent("통계 행사", targetDate, targetDate.plusDays(30));
+            EventSchedule schedule = persistSchedule(event, targetDate.plusDays(10));
+            Users user = persistUser();
+            Ticket adult = persistTicket("일반권", 100);
+            Ticket child = persistTicket("일반권", 50);
+            Ticket vip = persistTicket("VIP", 10);
+            persistReservation(event, schedule, adult, user, targetDate);
+            persistReservation(event, schedule, adult, user, targetDate);
+            persistReservation(event, schedule, child, user, targetDate);
+            persistReservation(event, schedule, vip, user, targetDate);
+            return event.getEventId();
+        });
+
+        statisticsService.runBatch(targetDate);
+
+        List<EventTicketStatistics> stats = transactionTemplate.execute(status -> entityManager
+                .createQuery("select s from EventTicketStatistics s where s.eventId = :eventId",
+                        EventTicketStatistics.class)
+                .setParameter("eventId", eventId)
+                .getResultList());
+        assertThat(stats)
+                .extracting(EventTicketStatistics::getTicketType,
+                        EventTicketStatistics::getReservations,
+                        EventTicketStatistics::getStock,
+                        EventTicketStatistics::getStatDate)
+                .containsExactlyInAnyOrder(
+                        tuple("일반권", 3, 150, targetDate),
+                        tuple("VIP", 1, 10, targetDate));
+    }
+
+    @Test
+    void settlementBatchSkipsEventThatAlreadyHasSeveralSettlements() {
+        LocalDate today = LocalDate.now();
+        Event event = transactionTemplate.execute(status -> {
+            Event settledEvent = persistEvent("이미 정산된 행사", today.minusDays(40), today.minusDays(30));
+            persistSettlement(settledEvent);
+            persistSettlement(settledEvent);
+            return settledEvent;
+        });
+
+        assertThatCode(() -> settlementBatchService.processSettlementForEvent(event))
+                .doesNotThrowAnyException();
+
+        Long settlementCount = transactionTemplate.execute(status -> entityManager
+                .createQuery("select count(s) from Settlement s where s.event.eventId = :eventId", Long.class)
+                .setParameter("eventId", event.getEventId())
+                .getSingleResult());
+        assertThat(settlementCount).isEqualTo(2);
+    }
+
+    private String findStatusCode(Long eventId) {
+        return transactionTemplate.execute(status ->
+                entityManager.find(Event.class, eventId).getStatusCode().getCode());
+    }
+
+    private Event persistEvent(String title, LocalDate startDate, LocalDate endDate) {
+        EventStatusCode upcoming = findOrPersistStatusCode("UPCOMING", "진행 예정");
+        findOrPersistStatusCode("ONGOING", "진행 중");
+        findOrPersistStatusCode("ENDED", "종료");
+
+        Event event = new Event();
+        event.setStatusCode(upcoming);
+        event.setEventCode("BATCH-" + UUID.randomUUID());
+        event.setTitleKr(title);
+        event.setTitleEng("Nightly Batch Event");
+        event.setHidden(false);
+
+        MainCategory mainCategory = findOrPersist(MainCategory.class, 10, new MainCategory(10, "박람회"));
+        SubCategory subCategory = findOrPersist(SubCategory.class, 101, new SubCategory(101, mainCategory, "IT"));
+
+        EventDetail detail = new EventDetail();
+        detail.setContent("내용");
+        detail.setPolicy("정책");
+        detail.setStartDate(startDate);
+        detail.setEndDate(endDate);
+        detail.setMainCategory(mainCategory);
+        detail.setSubCategory(subCategory);
+        detail.setRegionCode(findOrPersistRegionCode());
+        event.setEventDetail(detail);
+
+        entityManager.persist(event);
+        return event;
+    }
+
+    private EventStatusCode findOrPersistStatusCode(String code, String name) {
+        return entityManager
+                .createQuery("select c from EventStatusCode c where c.code = :code", EventStatusCode.class)
+                .setParameter("code", code)
+                .getResultStream()
+                .findFirst()
+                .orElseGet(() -> {
+                    EventStatusCode statusCode = new EventStatusCode();
+                    statusCode.setCode(code);
+                    statusCode.setName(name);
+                    entityManager.persist(statusCode);
+                    return statusCode;
+                });
+    }
+
+    private RegionCode findOrPersistRegionCode() {
+        return entityManager.createQuery("select r from RegionCode r", RegionCode.class)
+                .getResultStream()
+                .findFirst()
+                .orElseGet(() -> {
+                    RegionCode regionCode = new RegionCode();
+                    regionCode.setCode("SEOUL");
+                    regionCode.setName("서울");
+                    entityManager.persist(regionCode);
+                    return regionCode;
+                });
+    }
+
+    private <T> T findOrPersist(Class<T> type, Object id, T entity) {
+        T found = entityManager.find(type, id);
+        if (found != null) {
+            return found;
+        }
+        entityManager.persist(entity);
+        return entity;
+    }
+
+    private EventSchedule persistSchedule(Event event, LocalDate date) {
+        EventSchedule schedule = EventSchedule.builder()
+                .event(event)
+                .date(date)
+                .startTime(LocalTime.of(10, 0))
+                .endTime(LocalTime.of(11, 0))
+                .weekday(1)
+                .build();
+        entityManager.persist(schedule);
+        return schedule;
+    }
+
+    private Users persistUser() {
+        Users user = Users.builder()
+                .email(UUID.randomUUID() + "@example.com")
+                .password("encoded-password")
+                .nickname("user")
+                .name("테스트 사용자")
+                .phone("010-0000-0000")
+                .build();
+        entityManager.persist(user);
+        return user;
+    }
+
+    private Ticket persistTicket(String name, int stock) {
+        Ticket ticket = Ticket.builder()
+                .name(name)
+                .price(10000)
+                .stock(stock)
+                .visible(true)
+                .deleted(false)
+                .types(TypesEnum.EVENT)
+                .build();
+        entityManager.persist(ticket);
+        return ticket;
+    }
+
+    private void persistReservation(Event event, EventSchedule schedule, Ticket ticket, Users user, LocalDate date) {
+        ReservationStatusCode confirmed = entityManager.find(ReservationStatusCode.class, 1);
+        if (confirmed == null) {
+            confirmed = new ReservationStatusCode(1);
+            confirmed.setCode("CONFIRMED");
+            confirmed.setName("예약 완료");
+            entityManager.persist(confirmed);
+        }
+        Reservation reservation = new Reservation(event, schedule, ticket, user, 1, 10000);
+        reservation.setReservationStatusCode(confirmed);
+        reservation.setCreatedAt(date.atTime(12, 0));
+        entityManager.persist(reservation);
+    }
+
+    private void persistSettlement(Event event) {
+        entityManager.persist(Settlement.builder()
+                .event(event)
+                .eventTitle(event.getTitleKr())
+                .totalAmount(BigDecimal.TEN)
+                .feeAmount(BigDecimal.ONE)
+                .finalAmount(BigDecimal.valueOf(9))
+                .build());
+    }
+}
