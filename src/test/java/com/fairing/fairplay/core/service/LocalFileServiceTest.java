@@ -58,7 +58,7 @@ class LocalFileServiceTest {
 
     @Test
     void uploadTempStoresFileOnlyWhenSecureDirectoryStreamIsAvailable() throws Exception {
-        MockMultipartFile file = new MockMultipartFile("file", "banner.txt", "text/plain", "banner".getBytes());
+        MockMultipartFile file = new MockMultipartFile("file", "banner.png", "image/png", "banner".getBytes());
 
         if (!secureDirectoryStreamSupported()) {
             assertFailClosed(() -> localFileService.uploadTemp(file));
@@ -189,7 +189,7 @@ class LocalFileServiceTest {
         Files.createDirectories(outsideDir);
         Path symlinkDir = uploadRoot.resolve("private");
         createSymlinkOrSkip(symlinkDir, outsideDir);
-        MockMultipartFile file = new MockMultipartFile("file", "banner.txt", "text/plain", "banner".getBytes());
+        MockMultipartFile file = new MockMultipartFile("file", "banner.png", "image/png", "banner".getBytes());
 
         assertSecurityRejected(() -> localFileService.uploadTemp(file));
 
