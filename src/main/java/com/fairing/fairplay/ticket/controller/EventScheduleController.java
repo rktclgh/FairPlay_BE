@@ -1,5 +1,8 @@
 package com.fairing.fairplay.ticket.controller;
 
+import com.fairing.fairplay.core.security.CustomUserDetails;
+import com.fairing.fairplay.event.service.EventAccessGuard;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.fairing.fairplay.core.etc.FunctionAuth;
 import com.fairing.fairplay.ticket.dto.EventScheduleRequestDto;
 import com.fairing.fairplay.ticket.dto.EventScheduleResponseDto;
@@ -17,13 +20,16 @@ import java.util.List;
 public class EventScheduleController {
 
     private final EventScheduleService eventScheduleService;
+    private final EventAccessGuard eventAccessGuard;
 
     // 회차 등록
     @PostMapping
     @FunctionAuth("createSchedule")
     public ResponseEntity<EventScheduleResponseDto> createSchedule(
             @PathVariable Long eventId,
-            @RequestBody EventScheduleRequestDto requestDto) {
+            @RequestBody EventScheduleRequestDto requestDto,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        eventAccessGuard.requireAdminOrEventManager(eventId, userDetails);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(eventScheduleService.createSchedule(eventId, requestDto));
     }
@@ -50,7 +56,9 @@ public class EventScheduleController {
     public ResponseEntity<EventScheduleResponseDto> updateSchedule(
             @PathVariable Long eventId,
             @PathVariable Long scheduleId,
-            @RequestBody EventScheduleRequestDto requestDto) {
+            @RequestBody EventScheduleRequestDto requestDto,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        eventAccessGuard.requireAdminOrEventManager(eventId, userDetails);
         return ResponseEntity.ok(eventScheduleService.updateSchedule(eventId, scheduleId, requestDto));
     }
 
@@ -59,7 +67,9 @@ public class EventScheduleController {
     @FunctionAuth("deleteSchedule")
     public ResponseEntity<Void> deleteSchedule(
             @PathVariable Long eventId,
-            @PathVariable Long scheduleId) {
+            @PathVariable Long scheduleId,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        eventAccessGuard.requireAdminOrEventManager(eventId, userDetails);
         eventScheduleService.deleteSchedule(eventId, scheduleId);
         return ResponseEntity.noContent().build();
     }

@@ -1,5 +1,6 @@
 package com.fairing.fairplay.ticket.controller;
 
+import com.fairing.fairplay.event.service.EventAccessGuard;
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
@@ -28,6 +29,7 @@ import lombok.RequiredArgsConstructor;
 public class TicketController {
 
     private final TicketService ticketService;
+    private final EventAccessGuard eventAccessGuard;
 
     // 티켓 정보 저장
     @PostMapping
@@ -37,6 +39,7 @@ public class TicketController {
             @RequestBody TicketRequestDto dto,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
 
+        eventAccessGuard.requireAdminOrEventManager(eventId, userDetails);
         return ResponseEntity.ok(ticketService.createTicket(eventId, dto, userDetails.getUserId()));
     }
 
@@ -60,6 +63,7 @@ public class TicketController {
             @RequestBody TicketRequestDto dto,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
 
+        eventAccessGuard.requireAdminOrEventManager(eventId, userDetails);
         return ResponseEntity.ok(ticketService.updateTicket(eventId, ticketId, dto, userDetails.getUserId()));
     }
 
@@ -68,7 +72,9 @@ public class TicketController {
     @FunctionAuth("deleteTicket")
     public ResponseEntity<Void> deleteTicket(
             @PathVariable Long eventId,
-            @PathVariable Long ticketId) {
+            @PathVariable Long ticketId,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        eventAccessGuard.requireAdminOrEventManager(eventId, userDetails);
         ticketService.deleteTicket(eventId, ticketId);
         return ResponseEntity.noContent().build();
     }

@@ -1,5 +1,8 @@
 package com.fairing.fairplay.ticket.controller;
 
+import com.fairing.fairplay.core.security.CustomUserDetails;
+import com.fairing.fairplay.event.service.EventAccessGuard;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.fairing.fairplay.core.etc.FunctionAuth;
 import com.fairing.fairplay.ticket.dto.ScheduleTicketRequestDto;
 import com.fairing.fairplay.ticket.dto.ScheduleTicketResponseDto;
@@ -16,6 +19,7 @@ import java.util.List;
 public class ScheduleTicketController {
 
     private final ScheduleTicketService scheduleTicketService;
+    private final EventAccessGuard eventAccessGuard;
 
     // 회차별 티켓 설정 등록
     @PostMapping
@@ -23,8 +27,10 @@ public class ScheduleTicketController {
     public ResponseEntity<Void> registerScheduleTicket(
             @PathVariable Long eventId,
             @PathVariable Long scheduleId,
-            @RequestBody List<ScheduleTicketRequestDto> ticketList) {
+            @RequestBody List<ScheduleTicketRequestDto> ticketList,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
 
+        eventAccessGuard.requireAdminOrEventManager(eventId, userDetails);
         scheduleTicketService.registerScheduleTicket(eventId, scheduleId, ticketList);
 
         return ResponseEntity.ok().build();
