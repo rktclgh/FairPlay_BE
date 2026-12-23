@@ -24,6 +24,7 @@ public class StatisticsService {
         private final EventTicketStatisticsRepository ticketRepo;
         private final EventSessionStatisticsRepository sessionRepo;
         private final DailyStatsCustomRepository dailyStatsCustomRepository;
+        private final SessionStatsReader sessionStatsReader;
 
         // 데이터 집계
         @Transactional
@@ -78,17 +79,17 @@ public class StatisticsService {
                                 .toList();
 
                 // 4. 회차별 예약 통계
-                List<SessionStatsDto> sessionStats = sessionRepo.findByEventIdAndStatDateBetween(eventId, start, end)
+                List<SessionStatsDto> sessionStats = sessionStatsReader.findBySession(eventId, start, end)
                                 .stream()
                                 .map(s -> SessionStatsDto.builder()
-                                                .sessionId(s.getSessionId())
-                                                .statDate(s.getStatDate())
-                                                .startTime(s.getStartTime())
-                                                .sessionName(s.getTicketType()) // 필요시 이름 매핑
-                                                .reservations(s.getReservations())
-                                                .checkins(s.getCheckins())
-                                                .cancellations(s.getCancellations())
-                                                .noShows(s.getNoShows())
+                                                .sessionId(s.sessionId())
+                                                .statDate(s.scheduleDate())
+                                                .startTime(s.startTime())
+                                                .sessionName(s.ticketNames()) // 필요시 이름 매핑
+                                                .reservations(s.reservations())
+                                                .checkins(s.checkins())
+                                                .cancellations(s.cancellations())
+                                                .noShows(s.noShows())
                                                 .build())
                                 .toList();
 

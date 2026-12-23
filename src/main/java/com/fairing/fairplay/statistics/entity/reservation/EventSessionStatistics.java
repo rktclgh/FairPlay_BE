@@ -8,8 +8,9 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 @Entity
-@Table(name = "event_session_statistics", uniqueConstraints = @UniqueConstraint(columnNames = { "event_id",
-        "schedule_id", "stat_date" }))
+@Table(name = "event_session_statistics", uniqueConstraints = @UniqueConstraint(
+        name = "uk_event_session_stats_event_schedule_ticket_date",
+        columnNames = { "event_id", "schedule_id", "ticket_type", "stat_date" }))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -28,6 +29,7 @@ public class EventSessionStatistics {
     @Column(name = "schedule_id", nullable = false)
     private Long sessionId;
 
+    // 집계 대상 날짜(예약일). 회차가 열리는 날짜는 event_schedule에서 조회
     @Column(name = "stat_date", nullable = false)
     private LocalDate statDate;
 

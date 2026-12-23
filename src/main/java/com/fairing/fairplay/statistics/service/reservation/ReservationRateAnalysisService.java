@@ -1,7 +1,6 @@
 package com.fairing.fairplay.statistics.service.reservation;
 
 import com.fairing.fairplay.statistics.dto.reservation.*;
-import com.fairing.fairplay.statistics.repository.sessionstats.EventSessionStatisticsRepository;
 import com.fairing.fairplay.statistics.repository.ticketstats.EventTicketStatisticsRepository;
 import com.fairing.fairplay.statistics.repository.ticketstats.TicketStatsCustomRepository;
 import lombok.RequiredArgsConstructor;
@@ -15,15 +14,15 @@ import java.util.List;
 public class ReservationRateAnalysisService {
 
         private final EventTicketStatisticsRepository eventTicketStatisticsRepository;
-        private final EventSessionStatisticsRepository eventSessionStatisticsRepository;
+        private final SessionStatsReader sessionStatsReader;
         private final TicketStatsCustomRepository ticketStatsCustomRepository;
 
         public ReservationRateAnalysisService(
                 EventTicketStatisticsRepository eventTicketStatisticsRepository,
-                EventSessionStatisticsRepository eventSessionStatisticsRepository,
+                SessionStatsReader sessionStatsReader,
                 @Qualifier("ticketStatsCustomRepositoryImpl") TicketStatsCustomRepository ticketStatsCustomRepository) {
                 this.eventTicketStatisticsRepository = eventTicketStatisticsRepository;
-                this.eventSessionStatisticsRepository = eventSessionStatisticsRepository;
+                this.sessionStatsReader = sessionStatsReader;
                 this.ticketStatsCustomRepository = ticketStatsCustomRepository;
         }
 
@@ -31,21 +30,17 @@ public class ReservationRateAnalysisService {
                         LocalDate end) {
 
                 // 회차별 예약 통계
-                List<ReservationRateBySessionDto> sessionStats = eventSessionStatisticsRepository
-                                .findByEventIdAndStatDateBetween(eventId, start, end).stream()
+                List<ReservationRateBySessionDto> sessionStats = sessionStatsReader
+                                .findBySession(eventId, start, end).stream()
                                 .map(s -> {
-                                        Integer res = s.getReservations();
-                                        Integer canc = s.getCancellations();
-                                        Integer stockVal = s.getStock();
-                                        int reservationCount = Math.max(0,
-                                                        (res == null ? 0 : res) - (canc == null ? 0 : canc));
-                                        int stock = stockVal == null ? 0 : stockVal;
+                                        int reservationCount = Math.max(0, s.reservations() - s.cancellations());
+                                        int stock = s.stock();
                                         double rate = (stock > 0) ? (reservationCount * 100.0) / stock : 0.0;
 
                                         return ReservationRateBySessionDto.builder()
-                                                        .scheduleId(s.getSessionId())
-                                                        .date(s.getStatDate())
-                                                        .startTime(s.getStartTime())
+                                                        .scheduleId(s.sessionId())
+                                                        .date(s.scheduleDate())
+                                                        .startTime(s.startTime())
                                                         .reservation(reservationCount)
                                                         .stock(stock)
                                                         .reservationRate(rate) // 계산된 예매율 세팅
