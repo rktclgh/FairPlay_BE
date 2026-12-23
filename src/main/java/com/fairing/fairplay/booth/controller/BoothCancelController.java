@@ -16,8 +16,10 @@ public class BoothCancelController {
 
     // 부스 취소 페이지 정보 조회 (이메일 링크에서 접근)
     @GetMapping("/{applicationId}")
-    public ResponseEntity<BoothCancelPageDto> getBoothCancelInfo(@PathVariable Long applicationId) {
-        BoothCancelPageDto cancelInfo = boothCancelService.getBoothCancelInfo(applicationId);
+    public ResponseEntity<BoothCancelPageDto> getBoothCancelInfo(
+            @PathVariable Long applicationId,
+            @RequestParam(required = false) String token) {
+        BoothCancelPageDto cancelInfo = boothCancelService.getBoothCancelInfo(applicationId, token);
         return ResponseEntity.ok(cancelInfo);
     }
 
