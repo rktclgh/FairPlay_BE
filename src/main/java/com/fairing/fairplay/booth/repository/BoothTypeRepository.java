@@ -15,6 +15,8 @@ public interface BoothTypeRepository extends JpaRepository<BoothType, Long> {
 
     List<BoothType> findAllByEvent(Event event);
 
+    boolean existsByIdAndEvent_EventId(Long boothTypeId, Long eventId);
+
     @Query("SELECT CASE WHEN bt.currentApplicants < bt.maxApplicants THEN true ELSE false END " +
             "FROM BoothType bt WHERE bt.id = :typeId")
     boolean isAvailable(@Param("typeId") Long typeId);

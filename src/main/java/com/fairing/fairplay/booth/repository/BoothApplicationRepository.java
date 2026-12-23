@@ -29,4 +29,6 @@ public interface BoothApplicationRepository extends JpaRepository<BoothApplicati
     Optional<BoothApplication> findPaymentPageById(@Param("applicationId") Long applicationId);
 
     Optional<BoothApplication> findByEvent_EventIdAndBoothEmail(Long eventId, String boothEmail);
+
+    boolean existsByIdAndEvent_EventId(Long applicationId, Long eventId);
 }
