@@ -64,6 +64,7 @@ public class BoothApplicationService {
     private final FileService fileService;
     private final FileRepository fileRepository;
     private final BoothEmailService boothEmailService;
+    private final BoothCancelTokenService boothCancelTokenService;
     private final NotificationService notificationService;
     private final UserSessionRevocationService userSessionRevocationService;
     private final RagIndexingEventPublisher ragIndexingEventPublisher;
@@ -281,7 +282,8 @@ public class BoothApplicationService {
                     boothType.getName(),
                     boothType.getSize() != null ? boothType.getSize() : "미지정",
                     boothType.getPrice(),
-                    application.getId()
+                    application.getId(),
+                    boothCancelTokenService.createCancelUrl(application.getId())
             );
 
             try {
