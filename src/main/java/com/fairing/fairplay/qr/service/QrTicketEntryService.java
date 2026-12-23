@@ -4,6 +4,7 @@ import com.fairing.fairplay.attendee.entity.Attendee;
 import com.fairing.fairplay.attendee.entity.AttendeeTypeCode;
 import com.fairing.fairplay.booth.dto.BoothEntryRequestDto;
 import com.fairing.fairplay.common.exception.CustomException;
+import com.fairing.fairplay.core.security.CustomUserDetails;
 import com.fairing.fairplay.qr.dto.scan.AdminCheckRequestDto;
 import com.fairing.fairplay.qr.dto.scan.AdminForceCheckRequestDto;
 import com.fairing.fairplay.qr.dto.scan.CheckInRequestDto;
@@ -45,7 +46,7 @@ public class QrTicketEntryService {
   private final QrActionCodeRepository qrActionCodeRepository;
 
   // QR 체크인
-  public CheckResponseDto checkInWithQr(QrCheckRequestDto dto) {
+  public CheckResponseDto checkInWithQr(QrCheckRequestDto dto, CustomUserDetails staff) {
     // 코드 디코딩
     QrCodeDecodeDto qrCodeDecodeDto = codeValidator.decodeToQrTicket(dto.getQrCode());
 
@@ -53,6 +54,10 @@ public class QrTicketEntryService {
     QrTicket qrTicket = qrTicketRepository.findById(qrCodeDecodeDto.getQrTicketId()).orElseThrow(
         () -> new CustomException(HttpStatus.NOT_FOUND, "올바르지 않은 QR 코드입니다.")
     );
+    qrTicketVerificationService.verifyStaffScope(qrTicket, staff);
+    // 재발급 전 코드도 디코딩은 되므로 기록을 남기기 전에 현재 저장된 코드와 비교한다.
+    qrTicketVerificationService.verifyQrCode(qrTicket, dto.getQrCode());
+    qrTicketVerificationService.verifyReservationActive(qrTicket);
 
     LocalDateTime now = LocalDateTime.now(); // 현재일시
     if(now.isAfter(qrTicket.getExpiredAt())){
@@ -83,17 +88,19 @@ public class QrTicketEntryService {
     CheckInRequestDto checkInRequestDto = CheckInRequestDto.builder()
         .attendee(attendee)
         .codeType(QR)
-        .codeValue(qrTicket.getQrCode())
+        .codeValue(dto.getQrCode())
         .qrActionCode(QrActionCode.CHECKED_IN)
         .build();
     return processCheckInCommon(qrTicket, attendee, checkInRequestDto);
   }
 
   // 수동 코드 체크인
-  public CheckResponseDto checkInWithManual(ManualCheckRequestDto dto) {
+  public CheckResponseDto checkInWithManual(ManualCheckRequestDto dto, CustomUserDetails staff) {
     QrTicket qrTicket = qrTicketRepository.findByManualCode(dto.getManualCode()).orElseThrow(
         () -> new CustomException(HttpStatus.NOT_FOUND, "올바르지 않은 수동 코드입니다.")
     );
+    qrTicketVerificationService.verifyStaffScope(qrTicket, staff);
+    qrTicketVerificationService.verifyReservationActive(qrTicket);
 
     LocalDateTime now = LocalDateTime.now(); // 현재일시
     if(now.isAfter(qrTicket.getExpiredAt())){
@@ -112,7 +119,7 @@ public class QrTicketEntryService {
     CheckInRequestDto checkInRequestDto = CheckInRequestDto.builder()
         .attendee(attendee)
         .codeType(MANUAL)
-        .codeValue(qrTicket.getManualCode())
+        .codeValue(dto.getManualCode())
         .qrActionCode(QrActionCode.MANUAL_CHECKED_IN)
         .build();
     return processCheckInCommon(qrTicket, attendee, checkInRequestDto);
@@ -137,6 +144,7 @@ public class QrTicketEntryService {
     if(qrTicket == null){
       throw new CustomException(HttpStatus.FORBIDDEN,"유효하지 않은 QR 티켓입니다");
     }
+    qrTicketVerificationService.verifyReservationActive(qrTicket);
     QrActionCode qrActionCode = qrActionCodeRepository.findByCode(QrActionCode.SCANNED).orElseThrow(
         () -> new CustomException(HttpStatus.INTERNAL_SERVER_ERROR, "유효하지 않은 QR ACTION CODE입니다.")
     );
