@@ -1,5 +1,6 @@
 package com.fairing.fairplay.event.controller;
 
+import com.fairing.fairplay.event.service.EventAccessGuard;
 import com.fairing.fairplay.core.etc.FunctionAuth;
 import com.fairing.fairplay.core.security.CustomUserDetails;
 import com.fairing.fairplay.event.dto.EventDetailModificationDto;
@@ -24,6 +25,7 @@ import java.util.Optional;
 public class EventDetailModificationController {
 
     private final EventDetailModificationRequestService modificationRequestService;
+    private final EventAccessGuard eventAccessGuard;
 
     // 수정 요청
     @PostMapping("/{eventId}/modification-request")
@@ -33,6 +35,9 @@ public class EventDetailModificationController {
             @PathVariable Long eventId,
             @RequestBody EventDetailModificationDto requestDto,
             @AuthenticationPrincipal CustomUserDetails auth) {
+
+        eventAccessGuard.requireAdminOrEventManager(eventId, auth);
+        eventAccessGuard.requireFilesLinkedTo(requestDto.getDeletedFileIds(), "EVENT", eventId);
 
         EventDetailModificationDto modificationDto = new EventDetailModificationDto();
 
@@ -98,8 +103,10 @@ public class EventDetailModificationController {
     @PreAuthorize("hasAuthority('EVENT_MANAGER') or hasAuthority('ADMIN')")
     @FunctionAuth("getPendingModificationRequest")
     public ResponseEntity<EventDetailModificationResponseDto> getPendingModificationRequest(
-            @PathVariable Long eventId) {
+            @PathVariable Long eventId,
+            @AuthenticationPrincipal CustomUserDetails auth) {
 
+        eventAccessGuard.requireAdminOrEventManager(eventId, auth);
         Optional<EventDetailModificationResponseDto> pendingRequest =
                 modificationRequestService.getPendingRequestResponseByEventId(eventId);
 

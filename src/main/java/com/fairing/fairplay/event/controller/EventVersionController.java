@@ -1,5 +1,6 @@
 package com.fairing.fairplay.event.controller;
 
+import com.fairing.fairplay.event.service.EventAccessGuard;
 import com.fairing.fairplay.core.etc.FunctionAuth;
 import com.fairing.fairplay.core.security.CustomUserDetails;
 import com.fairing.fairplay.event.dto.EventDetailModificationResponseDto;
@@ -25,14 +26,17 @@ public class EventVersionController {
 
     private final EventVersionService eventVersionService;
     private final EventDetailModificationRequestService modificationRequestService;
+    private final EventAccessGuard eventAccessGuard;
 
     @GetMapping
     @PreAuthorize("hasAuthority('EVENT_MANAGER') or hasAuthority('ADMIN')")
     @FunctionAuth("getEventVersions")
     public ResponseEntity<Page<EventVersionResponseDto>> getEventVersions(
             @PathVariable Long eventId,
-            Pageable pageable) {
+            Pageable pageable,
+            @AuthenticationPrincipal CustomUserDetails auth) {
 
+        eventAccessGuard.requireAdminOrEventManager(eventId, auth);
         log.info("행사 버전 목록 조회 시도: eventId={}", eventId);
         Page<EventVersionResponseDto> responseDto = eventVersionService.getEventVersionResponses(eventId, pageable);
         log.info("조회 성공");
@@ -45,8 +49,10 @@ public class EventVersionController {
     @FunctionAuth("getEventVersion")
     public ResponseEntity<EventDetailResponseDto> getEventVersion(
             @PathVariable Long eventId,
-            @PathVariable Integer versionNumber) {
+            @PathVariable Integer versionNumber,
+            @AuthenticationPrincipal CustomUserDetails auth) {
 
+        eventAccessGuard.requireAdminOrEventManager(eventId, auth);
         EventDetailResponseDto responseDto = eventVersionService.getEventVersionAsDetailResponse(eventId, versionNumber);
 
         return ResponseEntity.ok(responseDto);
@@ -60,6 +66,7 @@ public class EventVersionController {
             @PathVariable Integer versionNumber,
             @AuthenticationPrincipal CustomUserDetails auth) {
 
+        eventAccessGuard.requireAdminOrEventManager(eventId, auth);
         EventDetailModificationResponseDto responseDto = modificationRequestService.createVersionRestoreRequestResponse(
                 eventId, versionNumber, auth.getUserId());
 
@@ -72,8 +79,10 @@ public class EventVersionController {
     public ResponseEntity<EventVersionComparisonDto> compareVersions(
             @PathVariable Long eventId,
             @RequestParam Integer version1,
-            @RequestParam Integer version2) {
+            @RequestParam Integer version2,
+            @AuthenticationPrincipal CustomUserDetails auth) {
 
+        eventAccessGuard.requireAdminOrEventManager(eventId, auth);
         EventVersionComparisonDto comparisonDto = eventVersionService.compareVersions(eventId, version1, version2);
 
         return ResponseEntity.ok(comparisonDto);
