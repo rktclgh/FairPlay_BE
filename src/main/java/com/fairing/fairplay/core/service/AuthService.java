@@ -18,8 +18,15 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 
+import java.security.SecureRandom;
+import java.util.Base64;
+
 @Service
 public class AuthService {
+
+    // 과거 카카오 가입자 전원에게 저장된 공용 비밀번호. 이 값으로는 절대 로그인시키지 않는다.
+    private static final String LEGACY_KAKAO_PASSWORD = "kakao_social";
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final UserRepository userRepository;
     private final UserRoleCodeRepository userRoleCodeRepository;
@@ -59,7 +66,9 @@ public class AuthService {
         Users user = userRepository.findByEmail(request.getEmail())
                 .orElse(null);
 
-        if (user == null || !passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+        if (user == null
+                || LEGACY_KAKAO_PASSWORD.equals(request.getPassword())
+                || !passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             throw new CustomException(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다.");
         }
 
@@ -150,7 +159,8 @@ public class AuthService {
         );
     }
 
-    public LoginResponse kakaoLogin(String code) {
+    // 카카오 인가 코드로 사용자 정보 JSON을 가져온다.
+    String fetchKakaoUserInfo(String code) {
         // 1. 카카오 토큰 요청
         RestTemplate restTemplate = new RestTemplate();
         HttpHeaders headers = new HttpHeaders();
@@ -194,18 +204,27 @@ public class AuthService {
                 String.class
         );
 
+        return userInfoResponse.getBody();
+    }
+
+    public LoginResponse kakaoLogin(String code) {
+        String userInfo = fetchKakaoUserInfo(code);
+
         String kakaoId = null;
         String nickname = null;
-        String realEmail = null;
+        String verifiedEmail = null;
 
         try {
             ObjectMapper om = new ObjectMapper();
-            JsonNode userNode = om.readTree(userInfoResponse.getBody());
+            JsonNode userNode = om.readTree(userInfo);
             kakaoId = userNode.get("id").asString(); // 카카오 고유 userId
             JsonNode kakaoAccount = userNode.get("kakao_account");
             if (kakaoAccount != null) {
-                if (kakaoAccount.has("email")) {
-                    realEmail = kakaoAccount.get("email").asString();
+                // 카카오가 유효·인증을 모두 확인한 이메일만 기존 계정과 연결한다.
+                if (kakaoAccount.has("email")
+                        && kakaoAccount.path("is_email_valid").asBoolean(false)
+                        && kakaoAccount.path("is_email_verified").asBoolean(false)) {
+                    verifiedEmail = kakaoAccount.get("email").asString();
                 }
                 if (kakaoAccount.has("profile")) {
                     nickname = kakaoAccount.get("profile").get("nickname").asString();
@@ -219,9 +238,10 @@ public class AuthService {
             throw new CustomException(HttpStatus.UNAUTHORIZED, "카카오 아이디 수신 실패");
         }
 
-        // 진짜 이메일이 있으면 그걸, 아니면 기존 방식
-        final String userEmail = (realEmail != null && !realEmail.isBlank())
-                ? realEmail
+        // 인증된 이메일이 없으면 이메일 대신 카카오 고유 ID로만 식별되는 별도 계정을 쓴다.
+        // '@'가 없는 값이라 일반 회원가입·로그인(@Email 검증)으로는 선점하거나 접근할 수 없다.
+        final String userEmail = (verifiedEmail != null && !verifiedEmail.isBlank())
+                ? verifiedEmail
                 : "kakao_" + kakaoId;
         final String finalNickname = nickname != null ? nickname : "kakaoUser";
 
@@ -230,9 +250,9 @@ public class AuthService {
                     UserRoleCode userRole = userRoleCodeRepository.findByCode("COMMON")
                             .orElseThrow(() -> new CustomException(HttpStatus.INTERNAL_SERVER_ERROR, "기본 권한 코드(COMMON)가 없습니다."));
                     Users newUser = Users.builder()
-                            .email(userEmail)   // 진짜 이메일 저장!
+                            .email(userEmail)
                             .nickname(finalNickname)
-                            .password(passwordEncoder.encode("kakao_social")) // 소셜로그인용 비번(임의)
+                            .password(passwordEncoder.encode(randomUnusablePassword())) // 비밀번호 로그인 불가
                             .roleCode(userRole)
                             .name(finalNickname)
                             .phone("01000000000") // 더미값, 추후 수정
@@ -274,6 +294,12 @@ public class AuthService {
                 user.getRoleCode().getId().longValue(),
                 authenticatedAt
         );
+    }
+
+    private static String randomUnusablePassword() {
+        byte[] bytes = new byte[32];
+        SECURE_RANDOM.nextBytes(bytes);
+        return Base64.getEncoder().withoutPadding().encodeToString(bytes);
     }
 
 }
