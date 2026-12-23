@@ -7,6 +7,8 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
@@ -35,6 +37,8 @@ public class EventVersion {
     @Column(name = "version_number", nullable = false)
     private Integer versionNumber;
 
+    // PostgreSQL은 json 컬럼에 varchar 바인딩을 거부하므로 JSON 타입으로 바인딩
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "JSON")
     private String snapshot;
 
