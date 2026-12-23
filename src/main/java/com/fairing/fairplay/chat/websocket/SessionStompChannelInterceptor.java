@@ -16,11 +16,30 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
 import java.security.Principal;
+import java.util.EnumSet;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class SessionStompChannelInterceptor implements ChannelInterceptor {
+
+    private static final Set<StompCommand> CLIENT_COMMANDS = EnumSet.of(
+            StompCommand.CONNECT, StompCommand.STOMP, StompCommand.DISCONNECT,
+            StompCommand.SEND, StompCommand.SUBSCRIBE, StompCommand.UNSUBSCRIBE,
+            StompCommand.ACK, StompCommand.NACK,
+            StompCommand.BEGIN, StompCommand.COMMIT, StompCommand.ABORT);
+
+    private static final Set<String> SHARED_SUBSCRIPTIONS = Set.of(
+            "/topic/chat-room-list",
+            "/topic/notifications/broadcast",
+            "/user/topic/notifications",
+            "/user/topic/notifications/read",
+            "/user/topic/notifications/deleted");
+
+    private static final Pattern CHAT_ROOM_TOPIC = Pattern.compile("/topic/(?:ai-)?chat\\.(\\d{1,18})");
 
     private final SessionService sessionService;
     private final ChatRoomRepository chatRoomRepository;
@@ -65,18 +84,29 @@ public class SessionStompChannelInterceptor implements ChannelInterceptor {
     private void enforceDestinationAccess(StompHeaderAccessor accessor) {
         StompCommand command = accessor.getCommand();
         if (command == null) {
-            return;
+            return; // heartbeat
+        }
+
+        // 브로커는 STOMP 명령이 아니라 메시지 타입으로 분기하므로, 클라이언트가 보낸 MESSAGE 프레임도 발행으로 처리된다.
+        // 클라이언트가 보낼 수 있는 명령만 통과시킨다.
+        if (!CLIENT_COMMANDS.contains(command)) {
+            log.warn("STOMP {} denied: not a client command", command);
+            throw new AccessDeniedException("Unsupported STOMP command.");
         }
 
         String destination = accessor.getDestination();
-        if (StompCommand.SEND.equals(command) && destination != null && destination.startsWith("/app/")) {
+        if (StompCommand.SEND.equals(command)) {
             requireAuthenticated(accessor, command, destination);
+            if (destination == null || !destination.startsWith("/app/")) {
+                log.warn("STOMP SEND denied for destination {}", destination);
+                throw new AccessDeniedException("Sending to this destination is not allowed.");
+            }
             return;
         }
 
-        if (StompCommand.SUBSCRIBE.equals(command) && destination != null) {
+        if (StompCommand.SUBSCRIBE.equals(command)) {
             Long userId = requireAuthenticated(accessor, command, destination);
-            requirePrivateSubscribeAccess(userId, destination);
+            requireSubscribeAccess(userId, destination);
         }
     }
 
@@ -106,37 +136,25 @@ public class SessionStompChannelInterceptor implements ChannelInterceptor {
         return userId instanceof Long ? (Long) userId : null;
     }
 
-    private void requirePrivateSubscribeAccess(Long userId, String destination) {
-        Long chatRoomId = chatRoomIdFromDestination(destination);
-        if (chatRoomId == null) {
+    // 허용 목록과 정확히 일치하는 목적지만 구독할 수 있다. 와일드카드와 다른 사용자의 큐는 여기서 걸러진다.
+    private void requireSubscribeAccess(Long userId, String destination) {
+        if (destination != null && SHARED_SUBSCRIPTIONS.contains(destination)) {
             return;
         }
 
-        ChatRoom chatRoom = chatRoomRepository.findById(chatRoomId)
+        Matcher chatRoomTopic = CHAT_ROOM_TOPIC.matcher(destination == null ? "" : destination);
+        if (!chatRoomTopic.matches()) {
+            log.warn("STOMP SUBSCRIBE denied. userId={}, destination={}", userId, destination);
+            throw new AccessDeniedException("Subscribing to this destination is not allowed.");
+        }
+
+        ChatRoom chatRoom = chatRoomRepository.findById(Long.parseLong(chatRoomTopic.group(1)))
                 .orElseThrow(() -> new AccessDeniedException("Chat room not found."));
         if (chatRoomAccessService.canAccess(chatRoom, userId)) {
             return;
         }
         log.warn("STOMP SUBSCRIBE denied. userId={}, destination={}", userId, destination);
         throw new AccessDeniedException("Chat room subscription is not allowed.");
-    }
-
-    private Long chatRoomIdFromDestination(String destination) {
-        if (destination.startsWith("/topic/chat.")) {
-            return parseTrailingId(destination.substring("/topic/chat.".length()));
-        }
-        if (destination.startsWith("/topic/ai-chat.")) {
-            return parseTrailingId(destination.substring("/topic/ai-chat.".length()));
-        }
-        return null;
-    }
-
-    private Long parseTrailingId(String value) {
-        try {
-            return Long.parseLong(value);
-        } catch (NumberFormatException e) {
-            throw new AccessDeniedException("Invalid chat room destination.");
-        }
     }
 
     private String extractSessionIdFromHeaders(StompHeaderAccessor accessor) {

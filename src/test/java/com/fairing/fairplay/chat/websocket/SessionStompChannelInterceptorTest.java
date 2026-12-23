@@ -13,6 +13,9 @@ import com.fairing.fairplay.core.service.SessionService;
 import com.fairing.fairplay.user.repository.UserRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
@@ -86,6 +89,72 @@ class SessionStompChannelInterceptorTest {
 
         assertThatCode(() -> interceptor.preSend(message, null))
                 .doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/topic/chat.123", "/topic/ai-chat.123", "/topic/chat-room-list", "/topic/notifications/broadcast",
+            "/user/2/topic/notifications", "/queue/x", "/app", "app/chat.sendMessage"})
+    void rejectsSendThatBypassesControllers(String destination) {
+        assertDenied(StompCommand.SEND, destination);
+    }
+
+    @Test
+    void rejectsSendWithoutDestination() {
+        assertDenied(StompCommand.SEND, null);
+        assertDenied(StompCommand.SUBSCRIBE, null);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = StompCommand.class, names = {"MESSAGE", "CONNECTED", "RECEIPT", "ERROR"})
+    void rejectsServerCommandsSentByClient(StompCommand command) {
+        assertDenied(command, "/topic/chat.123");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/topic/**", "/topic/*", "/**", "/topic/chat.*", "/topic/chat.12?", "/topic/chat.{id}", "/topic/chat.",
+            "/topic/chat.123/extra", "/topic/chat.+123", "/topic/chat.99999999999999999999",
+            "/topic/notifications", "/topic/notifications-user5", "/topic/notifications/**",
+            "/user/2/topic/notifications", "/user/topic/**", "/topic/check-in/1", "/app/topic/notifications"})
+    void rejectsWildcardAndUnknownSubscriptions(String destination) {
+        assertDenied(StompCommand.SUBSCRIBE, destination);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/topic/chat-room-list", "/topic/notifications/broadcast", "/user/topic/notifications",
+            "/user/topic/notifications/read", "/user/topic/notifications/deleted"})
+    void allowsEverySharedDestinationTheFrontendUses(String destination) {
+        assertThatCode(() -> interceptor.preSend(
+                stompMessage(StompCommand.SUBSCRIBE, destination, new StompPrincipal("1")), null))
+                .doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/app/chat.sendMessage", "/app/ai-chat.sendMessage", "/app/ping",
+            "/app/notifications/markRead", "/app/notifications/delete"})
+    void allowsEverySendDestinationTheFrontendUses(String destination) {
+        assertThatCode(() -> interceptor.preSend(
+                stompMessage(StompCommand.SEND, destination, new StompPrincipal("1")), null))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void enforcesMembershipOnAiChatRoom() {
+        when(chatRoomRepository.findById(123L)).thenReturn(Optional.of(chatRoom(10L, 20L)));
+
+        assertDenied(StompCommand.SUBSCRIBE, "/topic/ai-chat.123");
+        assertThatCode(() -> interceptor.preSend(
+                stompMessage(StompCommand.SUBSCRIBE, "/topic/ai-chat.123", new StompPrincipal("10")), null))
+                .doesNotThrowAnyException();
+    }
+
+    private void assertDenied(StompCommand command, String destination) {
+        assertThatThrownBy(() -> interceptor.preSend(
+                stompMessage(command, destination, new StompPrincipal("30")), null))
+                .isInstanceOf(AccessDeniedException.class);
     }
 
     private Message<byte[]> stompMessage(StompCommand command, String destination, StompPrincipal principal) {
