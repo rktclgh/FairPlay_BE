@@ -3,6 +3,11 @@ package com.fairing.fairplay.file.service;
 import com.fairing.fairplay.common.exception.CustomException;
 import com.fairing.fairplay.core.service.AwsS3Service;
 import com.fairing.fairplay.core.service.LocalFileService;
+import com.fairing.fairplay.core.security.CustomUserDetails;
+import com.fairing.fairplay.core.util.TempUploadKeyPolicy;
+import com.fairing.fairplay.core.util.UploadFilePolicy;
+import com.fairing.fairplay.booth.repository.BoothRepository;
+import com.fairing.fairplay.event.repository.EventRepository;
 import com.fairing.fairplay.file.dto.S3UploadRequestDto;
 import com.fairing.fairplay.file.entity.File;
 import com.fairing.fairplay.file.entity.FileLink;
@@ -11,10 +16,12 @@ import com.fairing.fairplay.file.repository.FileRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -22,8 +29,14 @@ import java.util.List;
 @Slf4j
 public class FileService {
 
+    public static final String TARGET_USER = "USER";
+    private static final String TARGET_EVENT = "EVENT";
+    private static final String TARGET_BOOTH = "BOOTH";
+
     private final FileRepository fileRepository;
     private final FileLinkRepository fileLinkRepository;
+    private final EventRepository eventRepository;
+    private final BoothRepository boothRepository;
     // S3 서비스 (주석처리 - 롤백 가능)
     // private final AwsS3Service awsS3Service;
     
@@ -32,6 +45,11 @@ public class FileService {
 
     @Transactional
     public File uploadFile(S3UploadRequestDto requestDto) {
+        if (!TempUploadKeyPolicy.isMovableTempKey(requestDto.getS3Key())
+                || !UploadFilePolicy.isAllowedExtension(requestDto.getS3Key())) {
+            throw new CustomException(HttpStatus.BAD_REQUEST, "임시 업로드된 파일만 사용할 수 있습니다.");
+        }
+
         String directory = requestDto.getDirectoryPrefix();
         // S3 파일 이동 (주석처리)
         // String newKey = awsS3Service.moveToPermanent(requestDto.getS3Key(), directory);
@@ -65,6 +83,54 @@ public class FileService {
         log.info("FileLink created: fileId={}, targetType={}, targetId={}", file.getId(), targetType, targetId);
     }
 
+    // 파일 API로 직접 올린 파일은 올린 사용자를 소유자로 남긴다.
+    @Transactional
+    public File uploadOwnedFile(S3UploadRequestDto requestDto, Long userId) {
+        File file = uploadFile(requestDto);
+        createFileLink(file, TARGET_USER, userId);
+        return file;
+    }
+
+    // ADMIN이거나 파일이 연결된 모든 대상의 소유자일 때만 삭제한다. 연결 정보가 없는 파일은 ADMIN만 삭제할 수 있다.
+    @Transactional
+    public void deleteFile(Long fileId, CustomUserDetails userDetails) {
+        if (userDetails == null) {
+            throw new AccessDeniedException("파일을 삭제할 권한이 없습니다.");
+        }
+        if (!"ADMIN".equals(userDetails.getRoleCode())) {
+            List<FileLink> links = fileLinkRepository.findByFileId(fileId);
+            if (links.isEmpty() || !links.stream().allMatch(link -> isOwner(link, userDetails.getUserId()))) {
+                throw new AccessDeniedException("파일을 삭제할 권한이 없습니다.");
+            }
+        }
+        deleteFile(fileId);
+    }
+
+    // 요청에 담긴 파일 ID가 실제로 해당 대상에 속한 파일일 때만 삭제한다.
+    @Transactional
+    public void deleteFileOfTarget(Long fileId, String targetType, Long targetId) {
+        List<FileLink> links = fileLinkRepository.findByFileId(fileId);
+        boolean belongsToTarget = !links.isEmpty() && links.stream().allMatch(link ->
+                targetType.equals(link.getTargetType()) && Objects.equals(targetId, link.getTargetId()));
+        if (!belongsToTarget) {
+            throw new AccessDeniedException("해당 대상에 속한 파일이 아닙니다.");
+        }
+        deleteFile(fileId);
+    }
+
+    private boolean isOwner(FileLink link, Long userId) {
+        Long targetId = link.getTargetId();
+        return switch (link.getTargetType()) {
+            case TARGET_USER -> Objects.equals(targetId, userId);
+            case TARGET_EVENT -> eventRepository.findManagerUserIdByEventId(targetId)
+                    .filter(managerId -> managerId.equals(userId))
+                    .isPresent();
+            case TARGET_BOOTH -> Objects.equals(boothRepository.findBoothAdminUserIdById(targetId), userId);
+            default -> false;
+        };
+    }
+
+    // 호출하는 쪽에서 권한을 확인한 뒤에만 사용한다.
     @Transactional
     public void deleteFile(Long fileId) {
         File file = fileRepository.findById(fileId)

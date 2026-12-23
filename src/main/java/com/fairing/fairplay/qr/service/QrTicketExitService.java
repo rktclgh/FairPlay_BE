@@ -3,6 +3,7 @@ package com.fairing.fairplay.qr.service;
 import com.fairing.fairplay.attendee.entity.Attendee;
 import com.fairing.fairplay.attendee.entity.AttendeeTypeCode;
 import com.fairing.fairplay.common.exception.CustomException;
+import com.fairing.fairplay.core.security.CustomUserDetails;
 import com.fairing.fairplay.qr.dto.scan.CheckOutRequestDto;
 import com.fairing.fairplay.qr.dto.scan.CheckResponseDto;
 import com.fairing.fairplay.qr.dto.scan.ManualCheckRequestDto;
@@ -38,7 +39,7 @@ public class QrTicketExitService {
   private static final String MANUAL = "MANUAL";
 
   // 회원 QR 코드 체크아웃
-  public CheckResponseDto checkOutWithQr(QrCheckRequestDto dto) {
+  public CheckResponseDto checkOutWithQr(QrCheckRequestDto dto, CustomUserDetails staff) {
     // 코드 디코딩
     QrCodeDecodeDto qrCodeDecodeDto = codeValidator.decodeToQrTicket(dto.getQrCode());
 
@@ -46,6 +47,8 @@ public class QrTicketExitService {
     QrTicket qrTicket = qrTicketRepository.findById(qrCodeDecodeDto.getQrTicketId()).orElseThrow(
         () -> new CustomException(HttpStatus.NOT_FOUND, "올바르지 않은 QR 코드입니다.")
     );
+    qrTicketVerificationService.verifyStaffScope(qrTicket, staff);
+    qrTicketVerificationService.verifyQrCode(qrTicket, dto.getQrCode());
 
     LocalDateTime now = LocalDateTime.now(); // 현재일시
     if(now.isAfter(qrTicket.getExpiredAt())){
@@ -83,10 +86,11 @@ public class QrTicketExitService {
   }
 
   // 회원 수동 코드 체크아웃
-  public CheckResponseDto checkOutWithManual(ManualCheckRequestDto dto) {
+  public CheckResponseDto checkOutWithManual(ManualCheckRequestDto dto, CustomUserDetails staff) {
     QrTicket qrTicket = qrTicketRepository.findByManualCode(dto.getManualCode()).orElseThrow(
         () -> new CustomException(HttpStatus.NOT_FOUND, "올바르지 않은 수동 코드입니다.")
     );
+    qrTicketVerificationService.verifyStaffScope(qrTicket, staff);
 
     LocalDateTime now = LocalDateTime.now(); // 현재일시
     if(now.isAfter(qrTicket.getExpiredAt())){

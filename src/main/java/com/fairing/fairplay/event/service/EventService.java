@@ -817,7 +817,7 @@ public class EventService {
         if (eventDetailRequestDto.getDeletedFileIds() != null && !eventDetailRequestDto.getDeletedFileIds().isEmpty()) {
             log.info("삭제할 파일 ID: {}", eventDetailRequestDto.getDeletedFileIds());
             for (Long fileId : eventDetailRequestDto.getDeletedFileIds()) {
-                fileService.deleteFile(fileId);
+                fileService.deleteFileOfTarget(fileId, "EVENT", eventId);
             }
         }
 

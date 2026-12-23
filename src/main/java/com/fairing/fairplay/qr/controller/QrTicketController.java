@@ -87,29 +87,33 @@ public class QrTicketController {
 
   // QR 체크인
   @PostMapping("/check-in/qr")
-  public ResponseEntity<CheckResponseDto> checkInWithQr(@RequestBody QrCheckRequestDto dto) {
-    return ResponseEntity.ok(entryExitService.checkInWithQr(dto));
+  public ResponseEntity<CheckResponseDto> checkInWithQr(@RequestBody QrCheckRequestDto dto,
+      @AuthenticationPrincipal CustomUserDetails userDetails) {
+    return ResponseEntity.ok(entryExitService.checkInWithQr(dto, userDetails));
 
   }
 
   // 수동코드 체크인
   @PostMapping("/check-in/manual")
-  public ResponseEntity<CheckResponseDto> checkInWithManual(@RequestBody ManualCheckRequestDto dto) {
-    return ResponseEntity.ok(entryExitService.checkInWithManual(dto));
+  public ResponseEntity<CheckResponseDto> checkInWithManual(@RequestBody ManualCheckRequestDto dto,
+      @AuthenticationPrincipal CustomUserDetails userDetails) {
+    return ResponseEntity.ok(entryExitService.checkInWithManual(dto, userDetails));
 
   }
 
   // QR 체크아웃
   @PostMapping("/check-out/qr")
-  public ResponseEntity<CheckResponseDto> checkOutWithQr(@RequestBody QrCheckRequestDto dto) {
-    return ResponseEntity.ok(entryExitService.checkOutWithQr(dto));
+  public ResponseEntity<CheckResponseDto> checkOutWithQr(@RequestBody QrCheckRequestDto dto,
+      @AuthenticationPrincipal CustomUserDetails userDetails) {
+    return ResponseEntity.ok(entryExitService.checkOutWithQr(dto, userDetails));
 
   }
 
   // 수동코드 체크아웃
   @PostMapping("/check-out/manual")
-  public ResponseEntity<CheckResponseDto> checkOutWithManual(@RequestBody ManualCheckRequestDto dto) {
-    return ResponseEntity.ok(entryExitService.checkOutWithManual(dto));
+  public ResponseEntity<CheckResponseDto> checkOutWithManual(@RequestBody ManualCheckRequestDto dto,
+      @AuthenticationPrincipal CustomUserDetails userDetails) {
+    return ResponseEntity.ok(entryExitService.checkOutWithManual(dto, userDetails));
 
   }
 

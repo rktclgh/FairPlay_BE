@@ -1,5 +1,6 @@
 package com.fairing.fairplay.qr.service;
 
+import com.fairing.fairplay.core.security.CustomUserDetails;
 import com.fairing.fairplay.qr.dto.scan.AdminForceCheckRequestDto;
 import com.fairing.fairplay.qr.dto.scan.CheckResponseDto;
 import com.fairing.fairplay.qr.dto.scan.ManualCheckRequestDto;
@@ -17,26 +18,26 @@ public class EntryExitService {
 
   // QR 체크인
   @Transactional
-  public CheckResponseDto checkInWithQr(QrCheckRequestDto dto) {
-    return qrTicketEntryService.checkInWithQr(dto);
+  public CheckResponseDto checkInWithQr(QrCheckRequestDto dto, CustomUserDetails staff) {
+    return qrTicketEntryService.checkInWithQr(dto, staff);
   }
 
   // 수동 코드 체크인
   @Transactional
-  public CheckResponseDto checkInWithManual(ManualCheckRequestDto dto) {
-    return qrTicketEntryService.checkInWithManual(dto);
+  public CheckResponseDto checkInWithManual(ManualCheckRequestDto dto, CustomUserDetails staff) {
+    return qrTicketEntryService.checkInWithManual(dto, staff);
   }
 
   // QR 체크아웃
   @Transactional
-  public CheckResponseDto checkOutWithQr(QrCheckRequestDto dto) {
-    return qrTicketExitService.checkOutWithQr(dto);
+  public CheckResponseDto checkOutWithQr(QrCheckRequestDto dto, CustomUserDetails staff) {
+    return qrTicketExitService.checkOutWithQr(dto, staff);
   }
 
   // 수동 코드 체크아웃
   @Transactional
-  public CheckResponseDto checkOutWithManual(ManualCheckRequestDto dto) {
-    return qrTicketExitService.checkOutWithManual(dto);
+  public CheckResponseDto checkOutWithManual(ManualCheckRequestDto dto, CustomUserDetails staff) {
+    return qrTicketExitService.checkOutWithManual(dto, staff);
   }
 
   @Transactional

@@ -1,5 +1,6 @@
 package com.fairing.fairplay.file.controller;
 
+import com.fairing.fairplay.core.security.CustomUserDetails;
 import com.fairing.fairplay.core.service.LocalFileService;
 // import com.fairing.fairplay.core.service.AwsS3Service;
 import com.fairing.fairplay.file.dto.S3UploadRequestDto;
@@ -8,6 +9,7 @@ import com.fairing.fairplay.file.entity.File;
 import com.fairing.fairplay.file.service.FileService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -20,8 +22,9 @@ public class FileController {
     private final LocalFileService localFileService;
 
     @PostMapping
-    public ResponseEntity<S3UploadResponseDto> uploadFile(@RequestBody S3UploadRequestDto requestDto) {
-        File savedFile = fileService.uploadFile(requestDto);
+    public ResponseEntity<S3UploadResponseDto> uploadFile(@RequestBody S3UploadRequestDto requestDto,
+                                                          @AuthenticationPrincipal CustomUserDetails userDetails) {
+        File savedFile = fileService.uploadOwnedFile(requestDto, userDetails.getUserId());
         S3UploadResponseDto responseDto = S3UploadResponseDto.builder()
                 .fileId(savedFile.getId())
                 .fileUrl(localFileService.getCdnUrl(savedFile.getFileUrl()))
@@ -37,8 +40,9 @@ public class FileController {
     }
 
     @DeleteMapping("/{fileId}")
-    public ResponseEntity<Void> deleteFile(@PathVariable Long fileId) {
-        fileService.deleteFile(fileId);
+    public ResponseEntity<Void> deleteFile(@PathVariable Long fileId,
+                                           @AuthenticationPrincipal CustomUserDetails userDetails) {
+        fileService.deleteFile(fileId, userDetails);
         return ResponseEntity.noContent().build();
     }
 

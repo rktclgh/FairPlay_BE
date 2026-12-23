@@ -64,6 +64,7 @@ public class BoothApplicationService {
     private final FileService fileService;
     private final FileRepository fileRepository;
     private final BoothEmailService boothEmailService;
+    private final BoothCancelTokenService boothCancelTokenService;
     private final NotificationService notificationService;
     private final UserSessionRevocationService userSessionRevocationService;
     private final RagIndexingEventPublisher ragIndexingEventPublisher;
@@ -96,6 +97,11 @@ public class BoothApplicationService {
 
         BoothType boothType = boothTypeRepository.findById(dto.getBoothTypeId())
                 .orElseThrow(() -> new EntityNotFoundException("선택한 부스 타입을 찾을 수 없습니다."));
+
+        // 다른 행사의 부스 타입(가격)으로 신청할 수 없도록 확인
+        if (!boothTypeRepository.existsByIdAndEvent_EventId(boothType.getId(), eventId)) {
+            throw new CustomException(HttpStatus.BAD_REQUEST, "해당 행사의 부스 타입이 아닙니다.");
+        }
 
         // 동시성 처리를 위한 부스 타입 생성된 부스 수 체크
         synchronized (this) {
@@ -276,7 +282,8 @@ public class BoothApplicationService {
                     boothType.getName(),
                     boothType.getSize() != null ? boothType.getSize() : "미지정",
                     boothType.getPrice(),
-                    application.getId()
+                    application.getId(),
+                    boothCancelTokenService.createCancelUrl(application.getId())
             );
 
             try {
@@ -446,16 +453,32 @@ public class BoothApplicationService {
         }
     }
 
+    /**
+     * 부스 ID로 승인된 신청 ID를 찾는다. 부스 관리자 대시보드는 부스 ID만 알고 있고,
+     * 결제(BOOTH_APPLICATION)는 신청 ID를 대상으로 하므로 결제 요청 전에 변환한다.
+     */
+    @Transactional(readOnly = true)
+    public Long findApprovedApplicationIdByBooth(Long boothId, Long userId) {
+        Booth booth = boothRepository.findById(boothId)
+                .orElseThrow(() -> new CustomException(HttpStatus.NOT_FOUND, "해당 부스를 찾을 수 없습니다."));
+        BoothAdmin boothAdmin = booth.getBoothAdmin();
+        if (boothAdmin == null || !boothAdmin.getUserId().equals(userId)) {
+            throw new CustomException(HttpStatus.FORBIDDEN, "본인 부스만 결제할 수 있습니다.");
+        }
+
+        Long eventId = booth.getEvent().getEventId();
+        return boothApplicationRepository.findByBoothEmailOrderByApplyAtDesc(boothAdmin.getUser().getEmail()).stream()
+                .filter(application -> eventId.equals(application.getEvent().getEventId()))
+                .filter(application -> "APPROVED".equals(application.getBoothApplicationStatusCode().getCode()))
+                .map(BoothApplication::getId)
+                .findFirst()
+                .orElseThrow(() -> new CustomException(HttpStatus.NOT_FOUND, "부스 신청 정보를 찾을 수 없습니다."));
+    }
+
     @Transactional
     public void updatePaymentStatus(Long id, BoothPaymentStatusUpdateDto dto) {
-        Booth booth = boothRepository.findById(id)
-                .orElseThrow(() -> new CustomException(HttpStatus.NOT_FOUND, "해당 부스를 찾을 수 없습니다."));
-        String adminEmail = booth.getBoothAdmin().getUser().getEmail();
-
-        BoothApplication boothApplication = boothApplicationRepository
-                .findByBoothEmailOrderByApplyAtDesc(adminEmail)
-                .stream()
-                .findFirst()
+        // id는 부스 ID가 아니라 부스 신청 ID (결제 targetId, 호스트 화면 모두 신청 ID를 사용)
+        BoothApplication boothApplication = boothApplicationRepository.findById(id)
                 .orElseThrow(() -> new CustomException(HttpStatus.NOT_FOUND, "부스 신청 정보를 찾을 수 없습니다."));
 
         BoothPaymentStatusCode statusCode = paymentCodeRepository

@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.fairing.fairplay.common.exception.CustomException;
 import com.fairing.fairplay.core.email.entity.EmailServiceFactory;
+import com.fairing.fairplay.core.email.service.EmailVerificationService;
 import com.fairing.fairplay.core.service.UserSessionRevocationService;
 import com.fairing.fairplay.event.entity.Event;
 import com.fairing.fairplay.event.repository.EventRepository;
@@ -37,6 +38,7 @@ public class UserService {
     private final UserRoleCodeRepository userRoleCodeRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailServiceFactory emailServiceFactory; // 변경!
+    private final EmailVerificationService emailVerificationService;
     private final EventAdminRepository eventAdminRepository;
     private final EventRepository eventRepository;
     private final UserSessionRevocationService userSessionRevocationService;
@@ -54,11 +56,11 @@ public class UserService {
         if (userRepository.existsByNickname(dto.getNickname())) {
             throw new CustomException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다.");
         }
+        emailVerificationService.consumeVerifiedEmail(dto.getEmail());
         UserRoleCode role = userRoleCodeRepository.findByCode("COMMON")
                 .orElseThrow(() -> new CustomException(HttpStatus.INTERNAL_SERVER_ERROR, "기본 역할코드를 찾을 수 없습니다."));
 
         String password = passwordEncoder.encode(dto.getPassword());
-        System.out.println("password   " + password);
         Users user = Users.builder()
                 .email(dto.getEmail())
                 .password(password)
@@ -134,6 +136,7 @@ public class UserService {
 
         user.setPassword(passwordEncoder.encode(newPassword));
         userRepository.save(user);
+        userSessionRevocationService.revokeAfterCommit(userId);
     }
 
     @Transactional
@@ -148,6 +151,8 @@ public class UserService {
         // 책임 분리: email 모듈에서 임시비번 발송
         emailServiceFactory.getService(EmailServiceFactory.EmailType.TEMPORARY_PASSWORD)
                 .send(user.getEmail(), tempPassword);
+
+        userSessionRevocationService.revokeAfterCommit(user.getUserId());
     }
 
     public String generateRandomPassword(int length) {

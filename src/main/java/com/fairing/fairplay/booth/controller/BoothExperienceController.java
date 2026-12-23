@@ -206,21 +206,12 @@ public class BoothExperienceController {
     // 10. 대기열 상태 조회
     @Operation(summary = "대기열 상태 조회", description = "특정 체험의 현재 대기열 상태를 조회합니다.")
     @GetMapping("/{experienceId}/queue-status")
-    public ResponseEntity<List<BoothExperienceReservationResponseDto>> getQueueStatus(
+    public ResponseEntity<BoothExperienceQueueStatusDto> getQueueStatus(
             @Parameter(description = "체험 ID") @PathVariable Long experienceId) {
 
         log.info("대기열 상태 조회 - 체험 ID: {}", experienceId);
-        List<BoothExperienceReservationResponseDto> reservations = boothExperienceService
-                .getExperienceReservations(experienceId);
-
-        // 대기중이거나 진행중인 예약만 필터링
-        List<BoothExperienceReservationResponseDto> activeReservations = reservations.stream()
-                .filter(r -> "WAITING".equals(r.getStatusCode()) ||
-                        "READY".equals(r.getStatusCode()) ||
-                        "IN_PROGRESS".equals(r.getStatusCode()))
-                .toList();
-
-        return ResponseEntity.ok(activeReservations);
+        return ResponseEntity.ok(BoothExperienceQueueStatusDto.of(
+                experienceId, boothExperienceService.getExperienceReservations(experienceId)));
     }
 
     // 11. 디버그용 - 모든 체험 조회 (예약 활성화 여부 포함)
