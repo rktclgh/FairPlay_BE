@@ -14,9 +14,17 @@ import com.fairing.fairplay.reservation.entity.Reservation;
 import com.fairing.fairplay.reservation.entity.ReservationStatusCode;
 import com.fairing.fairplay.settlement.entity.Settlement;
 import com.fairing.fairplay.settlement.service.SettlementBatchService;
+import com.fairing.fairplay.statistics.dto.reservation.EventDashboardStatsDto;
+import com.fairing.fairplay.statistics.dto.reservation.ReservationRateAnalysisDto;
+import com.fairing.fairplay.statistics.dto.reservation.ReservationRateBySessionDto;
+import com.fairing.fairplay.statistics.dto.reservation.SessionStatsDto;
+import com.fairing.fairplay.statistics.entity.reservation.EventSessionStatistics;
 import com.fairing.fairplay.statistics.entity.reservation.EventTicketStatistics;
+import com.fairing.fairplay.statistics.service.reservation.ReservationRateAnalysisService;
 import com.fairing.fairplay.statistics.service.reservation.StatisticsService;
 import com.fairing.fairplay.ticket.entity.EventSchedule;
+import com.fairing.fairplay.ticket.entity.ScheduleTicket;
+import com.fairing.fairplay.ticket.entity.ScheduleTicketId;
 import com.fairing.fairplay.ticket.entity.Ticket;
 import com.fairing.fairplay.ticket.entity.TypesEnum;
 import com.fairing.fairplay.user.entity.Users;
@@ -27,6 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
@@ -46,6 +55,9 @@ abstract class NightlyBatchTestSupport {
 
     @Autowired
     private StatisticsService statisticsService;
+
+    @Autowired
+    private ReservationRateAnalysisService reservationRateAnalysisService;
 
     @Autowired
     private SettlementBatchService settlementBatchService;
@@ -113,6 +125,152 @@ abstract class NightlyBatchTestSupport {
                 .containsExactlyInAnyOrder(
                         tuple("일반권", 3, 150, targetDate),
                         tuple("VIP", 1, 10, targetDate));
+    }
+
+    // 배치는 하루의 모든 행사를 집계하므로 회차 통계 테스트는 서로 다른 날짜를 쓴다
+    @Test
+    void sessionStatisticsBatchStoresOneRowPerTicketType() {
+        LocalDate targetDate = LocalDate.of(2026, 11, 1);
+        EventSchedule schedule = transactionTemplate.execute(status -> {
+            EventSchedule saved = persistSessionStatsSchedule(targetDate.plusDays(30));
+            Users user = persistUser();
+            Ticket adult = persistScheduleTicket(saved, "일반권", 100);
+            Ticket vip = persistScheduleTicket(saved, "VIP", 10);
+            persistReservation(saved.getEvent(), saved, adult, user, targetDate);
+            persistReservation(saved.getEvent(), saved, adult, user, targetDate);
+            persistReservation(saved.getEvent(), saved, vip, user, targetDate);
+            return saved;
+        });
+
+        statisticsService.runBatch(targetDate);
+
+        assertThat(findSessionStats(schedule))
+                .extracting(EventSessionStatistics::getTicketType,
+                        EventSessionStatistics::getReservations,
+                        EventSessionStatistics::getStock,
+                        EventSessionStatistics::getStatDate)
+                .containsExactlyInAnyOrder(
+                        tuple("일반권", 2, 100, targetDate),
+                        tuple("VIP", 1, 10, targetDate));
+    }
+
+    @Test
+    void sessionStatisticsBatchStoresSameScheduleOnDifferentDays() {
+        LocalDate firstDate = LocalDate.of(2026, 11, 3);
+        LocalDate secondDate = firstDate.plusDays(1);
+        EventSchedule schedule = transactionTemplate.execute(status -> {
+            EventSchedule saved = persistSessionStatsSchedule(firstDate.plusDays(30));
+            Users user = persistUser();
+            Ticket adult = persistScheduleTicket(saved, "일반권", 100);
+            persistReservation(saved.getEvent(), saved, adult, user, firstDate);
+            persistReservation(saved.getEvent(), saved, adult, user, secondDate);
+            return saved;
+        });
+
+        statisticsService.runBatch(firstDate);
+        statisticsService.runBatch(secondDate);
+
+        assertThat(findSessionStats(schedule))
+                .extracting(EventSessionStatistics::getStatDate, EventSessionStatistics::getReservations)
+                .containsExactlyInAnyOrder(tuple(firstDate, 1), tuple(secondDate, 1));
+    }
+
+    @Test
+    void sessionStatisticsBatchCountsMidnightReservationOnlyOnItsOwnDay() {
+        LocalDate firstDate = LocalDate.of(2026, 11, 6);
+        LocalDate secondDate = firstDate.plusDays(1);
+        EventSchedule schedule = transactionTemplate.execute(status -> {
+            EventSchedule saved = persistSessionStatsSchedule(firstDate.plusDays(30));
+            Ticket adult = persistScheduleTicket(saved, "일반권", 100);
+            persistReservation(saved.getEvent(), saved, adult, persistUser(), secondDate)
+                    .setCreatedAt(secondDate.atStartOfDay());
+            return saved;
+        });
+
+        statisticsService.runBatch(firstDate);
+        statisticsService.runBatch(secondDate);
+
+        assertThat(findSessionStats(schedule))
+                .extracting(EventSessionStatistics::getStatDate, EventSessionStatistics::getReservations)
+                .containsExactly(tuple(secondDate, 1));
+    }
+
+    @Test
+    void sessionStatisticsBatchSumsTicketsWithSameName() {
+        LocalDate targetDate = LocalDate.of(2026, 11, 9);
+        EventSchedule schedule = transactionTemplate.execute(status -> {
+            EventSchedule saved = persistSessionStatsSchedule(targetDate.plusDays(30));
+            Users user = persistUser();
+            Ticket adult = persistScheduleTicket(saved, "일반권", 100);
+            Ticket child = persistScheduleTicket(saved, "일반권", 50);
+            persistCheckedInAttendee(persistReservation(saved.getEvent(), saved, adult, user, targetDate));
+            persistCheckedInAttendee(persistReservation(saved.getEvent(), saved, child, user, targetDate));
+            persistReservation(saved.getEvent(), saved, child, user, targetDate);
+            return saved;
+        });
+
+        statisticsService.runBatch(targetDate);
+
+        assertThat(findSessionStats(schedule))
+                .extracting(EventSessionStatistics::getReservations,
+                        EventSessionStatistics::getStock,
+                        EventSessionStatistics::getCheckins,
+                        EventSessionStatistics::getNoShows)
+                .containsExactly(tuple(3, 150, 2, 1));
+    }
+
+    @Test
+    void reservationRateMergesSessionRowsUsingLatestStockAndScheduleDate() {
+        LocalDate firstDate = LocalDate.of(2026, 11, 12);
+        LocalDate scheduleDate = firstDate.plusDays(30);
+        EventSchedule schedule = transactionTemplate.execute(status -> {
+            EventSchedule saved = persistSessionStatsSchedule(scheduleDate);
+            persistSessionStats(saved, "일반권", firstDate, 10, 2, 100);
+            persistSessionStats(saved, "일반권", firstDate.plusDays(1), 20, 0, 140);
+            persistSessionStats(saved, "VIP", firstDate, 4, 0, 60);
+            return saved;
+        });
+
+        ReservationRateAnalysisDto result = reservationRateAnalysisService.reservationRateAnalysisDashboard(
+                schedule.getEvent().getEventId(), firstDate, firstDate.plusDays(1));
+
+        // 재고는 티켓별 최신 값만 더한다: 140 + 60
+        assertThat(result.getSessionList())
+                .extracting(ReservationRateBySessionDto::getScheduleId,
+                        ReservationRateBySessionDto::getDate,
+                        ReservationRateBySessionDto::getReservation,
+                        ReservationRateBySessionDto::getStock,
+                        ReservationRateBySessionDto::getReservationRate)
+                .containsExactly(tuple(schedule.getScheduleId(), scheduleDate, 32, 200, 16.0));
+        assertThat(result.getSummary().getTotalTicket()).isEqualTo(200);
+        assertThat(result.getSummary().getTotalReservation()).isEqualTo(32);
+        assertThat(result.getSummary().getAverageReservationRate()).isEqualTo(16.0);
+    }
+
+    @Test
+    void dashboardMergesSessionRowsAndShowsScheduleDate() {
+        LocalDate firstDate = LocalDate.of(2026, 11, 15);
+        LocalDate scheduleDate = firstDate.plusDays(30);
+        EventSchedule schedule = transactionTemplate.execute(status -> {
+            EventSchedule saved = persistSessionStatsSchedule(scheduleDate);
+            persistSessionStats(saved, "일반권", firstDate, 10, 2, 100);
+            persistSessionStats(saved, "일반권", firstDate.plusDays(1), 20, 1, 100);
+            persistSessionStats(saved, "VIP", firstDate, 4, 0, 60);
+            return saved;
+        });
+
+        EventDashboardStatsDto result = statisticsService.getDashboardStats(
+                schedule.getEvent().getEventId(), firstDate, firstDate.plusDays(1));
+
+        assertThat(result.getSessionStats())
+                .extracting(SessionStatsDto::getSessionId,
+                        SessionStatsDto::getStatDate,
+                        SessionStatsDto::getStartTime,
+                        SessionStatsDto::getSessionName,
+                        SessionStatsDto::getReservations,
+                        SessionStatsDto::getCancellations)
+                .containsExactly(tuple(schedule.getScheduleId(), scheduleDate, LocalTime.of(10, 0),
+                        "VIP, 일반권", 34, 3));
     }
 
     @Test
@@ -204,6 +362,58 @@ abstract class NightlyBatchTestSupport {
                 .ticketNo(UUID.randomUUID().toString().substring(0, 30))
                 .build());
         return attendee.getId();
+    }
+
+    private List<EventSessionStatistics> findSessionStats(EventSchedule schedule) {
+        return transactionTemplate.execute(status -> entityManager
+                .createQuery("select s from EventSessionStatistics s where s.sessionId = :scheduleId",
+                        EventSessionStatistics.class)
+                .setParameter("scheduleId", schedule.getScheduleId())
+                .getResultList());
+    }
+
+    private EventSchedule persistSessionStatsSchedule(LocalDate scheduleDate) {
+        return persistSchedule(persistEvent("회차 통계 행사", scheduleDate, scheduleDate), scheduleDate);
+    }
+
+    private Ticket persistScheduleTicket(EventSchedule schedule, String name, int stock) {
+        Ticket ticket = persistTicket(name, stock);
+        entityManager.flush();
+        entityManager.persist(ScheduleTicket.builder()
+                .id(new ScheduleTicketId(ticket.getTicketId(), schedule.getScheduleId()))
+                .ticket(ticket)
+                .eventSchedule(schedule)
+                .remainingStock(stock)
+                .saleQuantity(stock)
+                .visible(true)
+                .build());
+        return ticket;
+    }
+
+    private void persistCheckedInAttendee(Reservation reservation) {
+        entityManager.persist(Attendee.builder()
+                .reservation(reservation)
+                .name("홍길동")
+                .phone("010-1234-5678")
+                .email(UUID.randomUUID() + "@example.com")
+                .status(true)
+                .build());
+    }
+
+    private void persistSessionStats(EventSchedule schedule, String ticketType, LocalDate statDate,
+                                     int reservations, int cancellations, int stock) {
+        entityManager.persist(EventSessionStatistics.builder()
+                .eventId(schedule.getEvent().getEventId())
+                .sessionId(schedule.getScheduleId())
+                .ticketType(ticketType)
+                .statDate(statDate)
+                .startTime(schedule.getStartTime())
+                .endTime(schedule.getEndTime())
+                .reservations(reservations)
+                .cancellations(cancellations)
+                .stock(stock)
+                .createdAt(LocalDateTime.now())
+                .build());
     }
 
     private String findStatusCode(Long eventId) {
