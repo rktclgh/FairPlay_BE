@@ -2,6 +2,8 @@ package com.fairing.fairplay.creator.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 
@@ -34,6 +36,8 @@ public class Creator {
     @Column(name = "bio", columnDefinition = "TEXT")
     private String bio;
 
+    // PostgreSQL은 json 컬럼에 varchar 바인딩을 거부하므로 JSON 타입으로 바인딩
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "responsibilities", columnDefinition = "JSON")
     private String responsibilities; // JSON 형식으로 저장 ["업무1", "업무2", ...]
 

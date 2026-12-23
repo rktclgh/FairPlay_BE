@@ -7,6 +7,8 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
@@ -34,9 +36,12 @@ public class EventDetailModificationRequest {
     @Column(name = "requested_by", nullable = false)
     private Long requestedBy;
 
+    // PostgreSQL은 json 컬럼에 varchar 바인딩을 거부하므로 JSON 타입으로 바인딩
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "original_data", columnDefinition = "JSON", nullable = false)
     private String originalData;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "modified_data", columnDefinition = "JSON", nullable = false)
     private String modifiedData;
 
