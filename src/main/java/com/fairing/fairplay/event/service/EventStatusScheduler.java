@@ -11,7 +11,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -24,11 +23,8 @@ public class EventStatusScheduler {
 
     private final EventRepository eventRepository;
     private final EventStatusCodeRepository statusCodeRepository;
-    private final EventVersionService eventVersionService;
+    private final EventStatusUpdateService eventStatusUpdateService;
     private static final String NOT_FOUND_STATUS = "해당 상태 코드 없음";
-
-    // 시스템 자동 변경인 경우 사용할 관리자 ID (예: -1L 또는 0L)
-    private static final Long SYSTEM_MANAGER_ID = -1L;
 
     @Scheduled(cron = "0 0 0 * * *")  // 매일 자정 00:00에 실행
     public void updateEventStatuses() {
@@ -58,7 +54,7 @@ public class EventStatusScheduler {
 
                     if (!currentStatus.getEventStatusCodeId().equals(newStatus.getEventStatusCodeId())) {
                         // 각 이벤트를 독립적인 트랜잭션으로 처리
-                        updateEventStatus(event, newStatus);
+                        eventStatusUpdateService.updateEventStatus(event.getEventId(), newStatus);
                         updatedCount++;
                     }
                 } catch (Exception e) {
@@ -73,23 +69,6 @@ public class EventStatusScheduler {
         } catch (Exception e) {
             log.error("이벤트 상태 자동 업데이트 배치 실패", e);
         }
-    }
-
-    /**
-     * 단일 이벤트의 상태를 업데이트 (독립적인 트랜잭션)
-     */
-    @Transactional(timeout = 10)
-    public void updateEventStatus(Event event, EventStatusCode newStatus) {
-        String oldStatusCode = event.getStatusCode().getCode();
-        event.setStatusCode(newStatus);
-
-        // 상태 변경 후 버전 생성
-        eventVersionService.createEventVersion(event, SYSTEM_MANAGER_ID);
-
-        log.info("eventId={} 상태 변경: {} → {}",
-                event.getEventId(),
-                oldStatusCode,
-                newStatus.getCode());
     }
 
     private EventStatusCode determineStatus(LocalDate today, EventDetail eventDetail,
