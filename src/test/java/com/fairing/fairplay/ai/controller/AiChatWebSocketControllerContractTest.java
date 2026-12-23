@@ -12,6 +12,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 
 import java.security.Principal;
@@ -119,6 +120,16 @@ class AiChatWebSocketControllerContractTest {
                         && "system_error".equals(dto.getType()))
         );
         verifyNoInteractions(chatAiService);
+    }
+
+    @Test
+    void nonMemberCannotPushErrorMessagesIntoAnotherRoom() {
+        when(chatMessageService.sendMessage(101L, 42L, "예매 방법 알려줘"))
+                .thenThrow(new AccessDeniedException("denied"));
+
+        controller.sendAiMessage(aiChatMessage(101L, 42L), principal(42L));
+
+        verifyNoInteractions(messagingTemplate);
     }
 
     private AiChatMessageDto aiChatMessage(Long roomId, Long senderId) {
