@@ -58,4 +58,6 @@ public interface BoothRepository extends JpaRepository<Booth, Long> {
     Long findBoothAdminUserIdById(@Param("boothId") Long boothId);
 
     List<Booth> findByBoothAdmin_UserId(Long userId);
+
+    boolean existsByIdAndEvent_EventId(Long boothId, Long eventId);
 }
