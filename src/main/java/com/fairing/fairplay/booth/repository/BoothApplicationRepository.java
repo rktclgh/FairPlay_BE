@@ -2,8 +2,10 @@ package com.fairing.fairplay.booth.repository;
 
 import com.fairing.fairplay.booth.entity.BoothApplication;
 import com.fairing.fairplay.event.entity.Event;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -31,4 +33,9 @@ public interface BoothApplicationRepository extends JpaRepository<BoothApplicati
     Optional<BoothApplication> findByEvent_EventIdAndBoothEmail(Long eventId, String boothEmail);
 
     boolean existsByIdAndEvent_EventId(Long applicationId, Long eventId);
+
+    // 같은 신청이 동시에 두 번 결제 완료되지 않도록 잠금 조회
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT ba FROM BoothApplication ba WHERE ba.id = :id")
+    Optional<BoothApplication> findByIdForUpdate(@Param("id") Long id);
 }

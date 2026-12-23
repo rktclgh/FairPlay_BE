@@ -3,6 +3,7 @@ package com.fairing.fairplay.payment.service;
 import com.fairing.fairplay.attendeeform.dto.AttendeeFormSaveRequestDto;
 import com.fairing.fairplay.attendeeform.dto.AttendeeFormSaveResponseDto;
 import com.fairing.fairplay.banner.entity.BannerApplication;
+import com.fairing.fairplay.banner.entity.BannerPaymentStatus;
 import com.fairing.fairplay.banner.repository.BannerApplicationRepository;
 import com.fairing.fairplay.booth.entity.Booth;
 import com.fairing.fairplay.booth.entity.BoothApplication;
@@ -145,6 +146,14 @@ public class PaymentService {
                 .orElseThrow(() -> new IllegalArgumentException("유효하지 않은 결제 대상 타입입니다: " + paymentRequestDto.getPaymentTargetType()));
         validatePaymentTargetCreationPermission(paymentTargetType, paymentRequestDto.getTargetId(), user);
 
+        // 부스/배너 신청 결제는 금액과 행사를 클라이언트가 아니라 신청 정보에서 가져온다.
+        ApplicationCharge applicationCharge = resolveApplicationCharge(
+                paymentTargetType.getPaymentTargetCode(), paymentRequestDto.getTargetId(), false);
+        if (applicationCharge != null) {
+            validateClientAmount(paymentRequestDto, applicationCharge.amount());
+            event = applicationCharge.event();
+        }
+
         // merchantUid는 외부에서 제공되거나 자체 생성
         String merchantUid = paymentRequestDto.getMerchantUid() != null
                 ? paymentRequestDto.getMerchantUid()
@@ -157,6 +166,19 @@ public class PaymentService {
         // 결제 상태
         PaymentStatusCode paymentStatusCode = paymentStatusCodeRepository.getReferenceByCode("PENDING");
 
+        BigDecimal price;
+        BigDecimal amount;
+        if (reservationIntent != null) {
+            price = unitPriceFrom(reservationIntent);
+            amount = reservationIntent.amount();
+        } else if (applicationCharge != null) {
+            price = applicationCharge.amount();
+            amount = applicationCharge.amount();
+        } else {
+            price = paymentRequestDto.getPrice();
+            amount = price.multiply(new BigDecimal(paymentRequestDto.getQuantity()));
+        }
+
         // 결제 후 메인 데이터 생성
 
         Payment payment = Payment.builder()
@@ -165,13 +187,9 @@ public class PaymentService {
                 .paymentTargetType(paymentTargetType)
                 .targetId(paymentRequestDto.getTargetId()) // DTO에서 제공된 경우에만 설정
                 .merchantUid(merchantUid)
-                .quantity(paymentRequestDto.getQuantity())
-                .price(reservationIntent != null
-                        ? unitPriceFrom(reservationIntent)
-                        : paymentRequestDto.getPrice())
-                .amount(reservationIntent != null
-                        ? reservationIntent.amount()
-                        : paymentRequestDto.getPrice().multiply(new BigDecimal(paymentRequestDto.getQuantity())))
+                .quantity(applicationCharge != null ? Integer.valueOf(1) : paymentRequestDto.getQuantity())
+                .price(price)
+                .amount(amount)
                 .pgProvider(paymentRequestDto.getPgProvider())
                 .paymentTypeCode(paymentTypeCode)
                 .paymentStatusCode(paymentStatusCode) // 초기 상태: PENDING
@@ -203,6 +221,11 @@ public class PaymentService {
             // 4. 즉시 완료 처리 (PG사 연동 없이)
             Payment payment = paymentRepository.findByMerchantUid(paymentRequestDto.getMerchantUid())
                     .orElseThrow(() -> new IllegalArgumentException("결제 정보가 없습니다: " + paymentRequestDto.getMerchantUid()));
+
+            // 클라이언트가 보낸 0원이 아니라 서버가 저장한 금액이 0원일 때만 PG 없이 완료한다.
+            if (payment.getAmount() == null || payment.getAmount().signum() != 0) {
+                throw new IllegalArgumentException("무료 결제 대상이 아닙니다.");
+            }
 
             // 5. 결제 완료 상태로 변경
             PaymentStatusCode completedStatus = paymentStatusCodeRepository.findByCode("COMPLETED")
@@ -286,6 +309,7 @@ public class PaymentService {
             Payment paymentSnapshot = paymentRepository.findByMerchantUid(paymentRequestDto.getMerchantUid())
                     .orElseThrow(() -> new IllegalArgumentException("결제 정보가 없습니다: " + paymentRequestDto.getMerchantUid()));
             validateCompletionEligibility(paymentSnapshot, paymentRequestDto, userDetails, expectedPublicTargetType);
+            validateApplicationCompletion(paymentSnapshot, false);
             ReservationPaymentIntent reservationIntentSnapshot = validateReservationCompletionRequest(
                     paymentSnapshot, paymentRequestDto, userDetails);
             return PaymentCompletionSnapshot.from(paymentSnapshot, reservationIntentSnapshot);
@@ -303,6 +327,7 @@ public class PaymentService {
             Payment payment = paymentRepository.findByMerchantUidForUpdate(paymentRequestDto.getMerchantUid())
                     .orElseThrow(() -> new IllegalArgumentException("결제 정보가 없습니다: " + paymentRequestDto.getMerchantUid()));
             validateCompletionEligibility(payment, paymentRequestDto, userDetails, expectedPublicTargetType);
+            validateApplicationCompletion(payment, true);
             ReservationPaymentIntent reservationIntent = validateReservationCompletionRequest(
                     payment, paymentRequestDto, userDetails);
             validateReservationIntentUnchanged(reservationIntentSnapshot, reservationIntent);
@@ -400,6 +425,87 @@ public class PaymentService {
                 paymentRequestDto.getImpUid(), "COMPLETED", payment.getMerchantUid());
         if (duplicateImpUid) {
             throw new IllegalStateException("이미 사용된 결제 ID입니다: " + paymentRequestDto.getImpUid());
+        }
+    }
+
+    private record ApplicationCharge(Event event, BigDecimal amount) {
+    }
+
+    /**
+     * 부스/배너 신청 결제의 서버 기준 금액을 구한다. 승인되었고 아직 결제되지 않은 신청만 허용한다.
+     * 신청 결제가 아니면 null을 반환한다.
+     */
+    private ApplicationCharge resolveApplicationCharge(String targetCode, Long applicationId, boolean lock) {
+        boolean booth = "BOOTH_APPLICATION".equals(targetCode);
+        if (!booth && !"BANNER_APPLICATION".equals(targetCode)) {
+            return null;
+        }
+        if (applicationId == null) {
+            throw new IllegalArgumentException("신청 ID가 필요합니다.");
+        }
+
+        Event event;
+        Integer charge;
+        String applicationStatus;
+        boolean unpaid;
+        if (booth) {
+            BoothApplication application = (lock
+                    ? boothApplicationRepository.findByIdForUpdate(applicationId)
+                    : boothApplicationRepository.findById(applicationId))
+                    .orElseThrow(() -> new IllegalArgumentException("부스 신청 정보를 찾을 수 없습니다."));
+            event = application.getEvent();
+            charge = application.getBoothType() != null ? application.getBoothType().getPrice() : null;
+            applicationStatus = application.getBoothApplicationStatusCode() != null
+                    ? application.getBoothApplicationStatusCode().getCode() : null;
+            unpaid = application.getBoothPaymentStatusCode() != null
+                    && "PENDING".equals(application.getBoothPaymentStatusCode().getCode());
+        } else {
+            BannerApplication application = (lock
+                    ? bannerApplicationRepository.findByIdForUpdate(applicationId)
+                    : bannerApplicationRepository.findById(applicationId))
+                    .orElseThrow(() -> new IllegalArgumentException("배너 신청 정보를 찾을 수 없습니다."));
+            event = application.getEvent();
+            charge = application.getTotalAmount();
+            applicationStatus = application.getStatusCode() != null ? application.getStatusCode().getCode() : null;
+            unpaid = application.getPaymentStatus() == BannerPaymentStatus.PENDING;
+        }
+
+        if (!"APPROVED".equals(applicationStatus)) {
+            throw new IllegalStateException("승인된 신청만 결제할 수 있습니다.");
+        }
+        if (!unpaid || paymentRepository
+                .existsByTargetIdAndPaymentTargetType_PaymentTargetCodeAndPaymentStatusCode_Code(
+                        applicationId, targetCode, "COMPLETED")) {
+            throw new IllegalStateException("이미 결제되었거나 취소된 신청입니다.");
+        }
+        if (charge == null) {
+            throw new IllegalStateException("신청의 결제 금액 정보가 없습니다.");
+        }
+        BigDecimal amount = BigDecimal.valueOf(charge);
+        validatePaymentAmount(amount);
+        return new ApplicationCharge(event, amount);
+    }
+
+    private void validateClientAmount(PaymentRequestDto paymentRequestDto, BigDecimal expectedAmount) {
+        BigDecimal requested = paymentRequestDto.getPrice()
+                .multiply(BigDecimal.valueOf(paymentRequestDto.getQuantity()));
+        if (requested.compareTo(expectedAmount) != 0) {
+            throw new IllegalArgumentException("신청 금액과 결제 요청 가격이 일치하지 않습니다.");
+        }
+        if (paymentRequestDto.getAmount() != null && paymentRequestDto.getAmount().compareTo(expectedAmount) != 0) {
+            throw new IllegalArgumentException("신청 금액과 결제 요청 총액이 일치하지 않습니다.");
+        }
+    }
+
+    // 저장된 결제 금액이 현재 신청 금액과 같은지 확인 (PG 금액은 저장된 결제 금액과 비교된다)
+    private void validateApplicationCompletion(Payment payment, boolean lock) {
+        String targetCode = payment.getPaymentTargetType() != null
+                ? payment.getPaymentTargetType().getPaymentTargetCode()
+                : null;
+        ApplicationCharge charge = resolveApplicationCharge(targetCode, payment.getTargetId(), lock);
+        if (charge != null
+                && (payment.getAmount() == null || payment.getAmount().compareTo(charge.amount()) != 0)) {
+            throw new IllegalStateException("신청 금액과 결제 금액이 일치하지 않습니다.");
         }
     }
 
@@ -567,13 +673,14 @@ public class PaymentService {
             return;
         }
 
-        if ("EVENT_MANAGER".equals(roleCode)) {
-            throw new AccessDeniedException("행사 관리자는 결제 대상 정보를 직접 지정할 수 없습니다.");
-        }
-
         String targetCode = paymentTargetType != null
                 ? paymentTargetType.getPaymentTargetCode()
                 : null;
+        // 배너 신청자는 행사 관리자이므로 배너 신청만 아래의 본인 확인을 거쳐 허용한다.
+        if ("EVENT_MANAGER".equals(roleCode) && !"BANNER_APPLICATION".equals(targetCode)) {
+            throw new AccessDeniedException("행사 관리자는 결제 대상 정보를 직접 지정할 수 없습니다.");
+        }
+
         if (targetCode == null) {
             throw new AccessDeniedException("지원하지 않는 결제 대상 타입입니다.");
         }
@@ -830,20 +937,11 @@ public class PaymentService {
                 return;
             }
 
-            Long targetId = payment.getTargetId();
-            Booth booth = boothRepository.findById(targetId)
-                    .orElseThrow(() -> new CustomException(HttpStatus.NOT_FOUND, "해당 부스를 찾을 수 없습니다."));
-            try {
-                BoothApplication boothApplication = boothApplicationRepository
-                        .findByBoothEmailOrderByApplyAtDesc(booth.getBoothAdmin().getUser().getEmail())
-                        .stream()
-                        .findFirst()
-                        .orElseThrow(() -> new CustomException(HttpStatus.NOT_FOUND, "부스 신청 정보를 찾을 수 없습니다."));;
-                System.out.println("부스 결제 완료 처리됨 - targetId: " + payment.getTargetId() +
-                        ", boothTitle: " + boothApplication.getBoothTitle());
-            } catch (Exception e) {
-                throw new CustomException(HttpStatus.NOT_FOUND, "부스 신청 정보를 찾을 수 없습니다.");
-            }
+            // targetId는 부스 ID가 아니라 부스 신청 ID
+            BoothApplication boothApplication = boothApplicationRepository.findById(payment.getTargetId())
+                    .orElseThrow(() -> new CustomException(HttpStatus.NOT_FOUND, "부스 신청 정보를 찾을 수 없습니다."));
+            System.out.println("부스 결제 완료 처리됨 - targetId: " + payment.getTargetId() +
+                    ", boothTitle: " + boothApplication.getBoothTitle());
 
             // 필요시 여기에 추가 로직 구현 (상태 업데이트, 알림 등)
             // 현재는 BoothPaymentController에서 처리하고 있으므로 로깅만 수행
