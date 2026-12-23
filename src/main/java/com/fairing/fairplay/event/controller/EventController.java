@@ -1,5 +1,6 @@
 package com.fairing.fairplay.event.controller;
 
+import com.fairing.fairplay.event.service.EventAccessGuard;
 import com.fairing.fairplay.common.exception.CustomException;
 import com.fairing.fairplay.core.etc.FunctionAuth;
 import com.fairing.fairplay.core.security.CustomUserDetails;
@@ -30,6 +31,7 @@ public class EventController {
 
     private final EventService eventService;
     private final EventRepository eventRepository;
+    private final EventAccessGuard eventAccessGuard;
 
     private static final Integer ADMIN = 1; // 전체 관리자
     private static final Integer EVENT = 2; // 행사 관리자
@@ -187,6 +189,8 @@ public class EventController {
         Long loginUserId = userDetails.getUserId();
 
         checkEventManager(userDetails, eventId);
+
+        eventAccessGuard.requireFilesLinkedTo(eventDetailRequestDto.getDeletedFileIds(), "EVENT", eventId);
 
         EventDetailResponseDto responseDto = eventService.updateEventDetail(loginUserId, eventDetailRequestDto,
                 eventId);

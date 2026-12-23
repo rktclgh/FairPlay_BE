@@ -1,5 +1,8 @@
 package com.fairing.fairplay.statistics.controller;
 
+import com.fairing.fairplay.core.security.CustomUserDetails;
+import com.fairing.fairplay.event.service.EventAccessGuard;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.fairing.fairplay.core.etc.FunctionAuth;
 import com.fairing.fairplay.statistics.dto.hourly.DayOfWeekSummaryDto;
 import com.fairing.fairplay.statistics.dto.hourly.HourlyAnalysisResponseDto;
@@ -20,13 +23,16 @@ import java.util.List;
 public class HourlyStatisticsController {
 
     private final HourlyAnalysisService hourlyAnalysisService;
+    private final EventAccessGuard eventAccessGuard;
 
     @GetMapping("/hourly/{eventId}")
     @FunctionAuth("getHourlyStatistics")
     public HourlyAnalysisResponseDto getHourlyStatistics(
             @PathVariable Long eventId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end) {
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        eventAccessGuard.requireAdminOrEventManager(eventId, userDetails);
         if (start.isAfter(end)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "시작 날짜는 종료 날짜보다 늦을 수 없습니다.");
         }
@@ -38,7 +44,9 @@ public class HourlyStatisticsController {
     @FunctionAuth("getHourlyStatisticsByDate")
     public HourlyAnalysisResponseDto getHourlyStatisticsByDate(
             @PathVariable Long eventId,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        eventAccessGuard.requireAdminOrEventManager(eventId, userDetails);
         return hourlyAnalysisService.analyzeHourlyBookings(eventId, date, date);
     }
 
@@ -59,7 +67,9 @@ public class HourlyStatisticsController {
     public List<DayOfWeekSummaryDto> getDayOfWeekSummary(
             @PathVariable Long eventId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end) {
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        eventAccessGuard.requireAdminOrEventManager(eventId, userDetails);
         if (start.isAfter(end)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "시작 날짜는 종료 날짜보다 늦을 수 없습니다.");
         }
@@ -71,7 +81,9 @@ public class HourlyStatisticsController {
     public List<MonthlyTimePeriodDto> getMonthlyTimePeriodSummary(
             @PathVariable Long eventId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end) {
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        eventAccessGuard.requireAdminOrEventManager(eventId, userDetails);
         if (start.isAfter(end)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "시작 날짜는 종료 날짜보다 늦을 수 없습니다.");
         }

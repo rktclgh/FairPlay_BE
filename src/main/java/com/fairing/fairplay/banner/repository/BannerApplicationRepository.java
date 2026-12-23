@@ -2,7 +2,9 @@
 package com.fairing.fairplay.banner.repository;
 
 import com.fairing.fairplay.banner.entity.BannerApplication;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -40,5 +42,10 @@ public interface BannerApplicationRepository extends JpaRepository<BannerApplica
            "WHERE ba.applicantId.userId = :userId " +
            "ORDER BY ba.createdAt DESC")
     List<BannerApplication> findByApplicantIdOrderByCreatedAtDesc(@Param("userId") Long userId);
+
+    // 같은 신청이 동시에 두 번 결제 완료되지 않도록 잠금 조회
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT ba FROM BannerApplication ba WHERE ba.id = :id")
+    Optional<BannerApplication> findByIdForUpdate(@Param("id") Long id);
 
 }

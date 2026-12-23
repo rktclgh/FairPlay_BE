@@ -7,5 +7,5 @@ import lombok.Setter;
 @Setter
 public class BoothCancelRequestDto {
     private String cancelReason;
-    private String contactEmail;
+    private String token; // 승인 이메일의 취소 링크에 담긴 서명 토큰
 }
