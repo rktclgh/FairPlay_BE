@@ -1,6 +1,7 @@
 package com.fairing.fairplay.booth.service;
 
 import com.fairing.fairplay.booth.dto.BoothApplicationRequestDto;
+import com.fairing.fairplay.booth.dto.BoothPaymentPageDto;
 import com.fairing.fairplay.booth.dto.BoothPaymentStatusUpdateDto;
 import com.fairing.fairplay.booth.entity.Booth;
 import com.fairing.fairplay.booth.entity.BoothApplication;
@@ -93,6 +94,28 @@ class BoothApplicationPaymentTargetTest {
                 .thenReturn(applications);
 
         assertThat(service.findApprovedApplicationIdByBooth(77L, 300L)).isEqualTo(7L);
+    }
+
+    @Test
+    void paymentPageMasksTheContactButKeepsPaymentFields() {
+        BoothApplication application = application(5L, 1L, "APPROVED");
+        application.setBoothTitle("부스");
+        application.setManagerName("홍길동");
+        application.setContactEmail("hong@example.com");
+        BoothType type = new BoothType();
+        type.setPrice(1000);
+        application.setBoothType(type);
+        BoothPaymentStatusCode pending = new BoothPaymentStatusCode();
+        ReflectionTestUtils.setField(pending, "code", "PENDING");
+        application.setBoothPaymentStatusCode(pending);
+        when(boothApplicationRepository.findPaymentPageById(5L)).thenReturn(Optional.of(application));
+
+        BoothPaymentPageDto page = service.getBoothPaymentInfo(5L);
+
+        assertThat(page.getManagerName()).isEqualTo("홍**");
+        assertThat(page.getContactEmail()).isEqualTo("h***@example.com");
+        assertThat(page.getBoothTitle()).isEqualTo("부스");
+        assertThat(page.getPrice()).isEqualTo(1000);
     }
 
     @Test

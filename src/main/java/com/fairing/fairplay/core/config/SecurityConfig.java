@@ -97,8 +97,6 @@ public class SecurityConfig {
                                 "/api/events/*/details", // GET 행사 상세 조회 (*/details 패턴)
                                 "/api/events/hot-picks", // GET 핫픽 조회
                                 "/api/users/forgot-password",
-                                "/swagger-ui/**",
-                                "/v3/api-docs/**",
                                 "/api/users/check-email",
                                 "/api/users/check-nickname",
                                 "/api/email/verify-code",
