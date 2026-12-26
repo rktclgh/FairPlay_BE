@@ -73,6 +73,13 @@ websocket:
   disconnect-delay: 30000 # 연결 끊김 지연 시간
   message-size-limit: 65536 # 메시지 크기 제한 (64KB)
 
+# API 문서 (로컬에서 볼 때만 SPRINGDOC_ENABLED=true)
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_ENABLED:false}
+  swagger-ui:
+    enabled: ${SPRINGDOC_ENABLED:false}
+
 # 서버 설정
 server:
   tomcat:
