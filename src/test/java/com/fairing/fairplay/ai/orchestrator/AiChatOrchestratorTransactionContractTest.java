@@ -49,6 +49,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -234,6 +235,8 @@ class AiChatOrchestratorTransactionContractTest {
             transactionFuture.get(2, TimeUnit.SECONDS);
             transactionThread.shutdownNow();
         }
+        // 비동기 응답이 끝난 뒤 반환해야 다음 테스트의 mock 검증에 섞이지 않는다.
+        verify(messagingTemplate, timeout(2000)).convertAndSend(eq("/topic/ai-chat." + roomId), any(Object.class));
     }
 
     @Test

@@ -8,6 +8,7 @@ import com.fairing.fairplay.booth.mapper.BoothApplicationMapper;
 import com.fairing.fairplay.booth.repository.*;
 import com.fairing.fairplay.common.exception.CustomException;
 import com.fairing.fairplay.core.email.service.BoothEmailService;
+import com.fairing.fairplay.core.util.PersonalDataMasker;
 import com.fairing.fairplay.core.service.LocalFileService;
 import com.fairing.fairplay.core.service.UserSessionRevocationService;
 // import com.fairing.fairplay.core.service.AwsS3Service;
@@ -548,8 +549,8 @@ public class BoothApplicationService {
                 .boothTypeName(application.getBoothType().getName())
                 .boothTypeSize(application.getBoothType().getSize())
                 .price(application.getBoothType().getPrice())
-                .managerName(application.getManagerName())
-                .contactEmail(application.getContactEmail())
+                .managerName(PersonalDataMasker.maskName(application.getManagerName()))
+                .contactEmail(PersonalDataMasker.maskEmail(application.getContactEmail()))
                 .paymentStatus(application.getBoothPaymentStatusCode().getCode())
                 .build();
     }
