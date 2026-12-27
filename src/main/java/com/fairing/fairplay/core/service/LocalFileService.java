@@ -36,7 +36,7 @@ import java.util.UUID;
 @Slf4j
 public class LocalFileService {
 
-    @Value("${app.base-url:https://fair-play.ink}")
+    @Value("${app.base-url:https://fairplay.rktclgh.site}")
     private String baseUrl;
 
     @Value("${app.upload.path:${user.home}/fairplay-uploads}")
