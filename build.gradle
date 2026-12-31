@@ -29,6 +29,7 @@ repositories {
 // Jackson 2는 앱 코드에서 쓰지 않지만 jjwt 0.9.1과 swagger-core(springdoc)가 전이 의존성으로 사용한다.
 ext['jackson-2-bom.version'] = '2.21.9'
 ext['log4j2.version'] = '2.25.6'
+ext['tomcat.version'] = '11.0.30'
 
 dependencies {
 	// --- Spring 기본 ---

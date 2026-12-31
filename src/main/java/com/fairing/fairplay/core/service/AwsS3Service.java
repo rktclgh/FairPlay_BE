@@ -38,7 +38,7 @@ public class AwsS3Service {
     @Value("${cloud.aws.cloudfront.domain:}")
     private String cloudfrontDomain;
     
-    @Value("${app.base-url:https://fair-play.ink}")
+    @Value("${app.base-url:https://fairplay.rktclgh.site}")
     private String baseUrl;
 
     // 파일 임시 저장

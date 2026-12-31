@@ -51,7 +51,7 @@ POST http://localhost:8080/api/events/apply
 Content-Type: application/json
 
 {
-  "eventEmail": "testApply@fair-play.ink",
+  "eventEmail": "testApply@fairplay.rktclgh.site",
   "businessNumber": "1234567890",
   "businessDate": "2025-08-11",
   "businessName": "김길동",
@@ -97,7 +97,7 @@ Content-Type: application/json
 # {
 #   "eventApplyId": 1,
 #   "statusCode": "PENDING",
-#   "eventEmail": "testApply@fair-play.ink",
+#   "eventEmail": "testApply@fairplay.rktclgh.site",
 #   "managerName": "홍길동",
 #   "titleKr": "테스트 행사",
 #   "fileUrl": "https://your-cloudfront-domain.cloudfront.net/uploads/event-apply/1/application-file-uuid.pdf",
@@ -105,7 +105,7 @@ Content-Type: application/json
 #   "thumbnailUrl": "https://your-cloudfront-domain.cloudfront.net/uploads/event-apply/1/thumbnail-uuid.jpg",
 #   "applyAt": "2025-01-15T10:30:00"
 # }
-GET http://localhost:8080/api/events/apply/check?eventEmail=testApply@fair-play.ink
+GET http://localhost:8080/api/events/apply/check?eventEmail=testApply@fairplay.rktclgh.site
 
 ### 행사 신청 목록 조회 (관리자용)
 GET http://localhost:8080/api/events/applications?page=0&size=10&sort=applyAt,desc
