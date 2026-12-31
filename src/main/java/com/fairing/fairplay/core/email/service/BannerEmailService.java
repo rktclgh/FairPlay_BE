@@ -3,6 +3,7 @@ package com.fairing.fairplay.core.email.service;
 import com.fairing.fairplay.admin.repository.EmailTemplatesRepository;
 import com.fairing.fairplay.core.util.EmailSender;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.HtmlUtils;
 import java.text.DecimalFormat;
@@ -11,9 +12,13 @@ import java.text.DecimalFormat;
 @Slf4j
 public class BannerEmailService extends AbstractEmailService {
 
+    private final String baseUrl;
+
     public BannerEmailService(EmailSender emailSender,
-            EmailTemplatesRepository emailTemplatesRepository) {
+            EmailTemplatesRepository emailTemplatesRepository,
+            @Value("${app.base-url:https://fairplay.rktclgh.site}") String baseUrl) {
         super(emailSender, emailTemplatesRepository);
+        this.baseUrl = baseUrl.replaceAll("/+$", "");
     }
 
     public void sendRejectionEmail(String to, String title, String reason) {
@@ -44,7 +49,7 @@ public class BannerEmailService extends AbstractEmailService {
             String applicantName = HtmlUtils.htmlEscape((String) params[5]);
             
             // 결제 링크 생성 (프론트엔드 배너 결제 페이지)
-            String paymentUrl = String.format("https://fair-play.ink/banner/payment?applicationId=%d", applicationId);
+            String paymentUrl = baseUrl + "/banner/payment?applicationId=" + applicationId;
             
             subject = "[FairPlay] 배너 광고 신청이 승인되었습니다! 결제를 진행해주세요.";
             htmlContent = buildHtmlContent("banner-approval.html", "logo", title, bannerType,

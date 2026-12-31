@@ -9,7 +9,7 @@
 [![MySQL](https://img.shields.io/badge/MySQL-8.x-blue.svg)](https://www.mysql.com/)
 [![Redis](https://img.shields.io/badge/Redis-6.x-red.svg)](https://redis.io/)
 
-[**프로젝트 홈페이지**](https://fair-play.ink) | [**API 문서**](https://fair-play.ink/swagger-ui.html) | [**GitHub**](https://github.com/rktclgh/FairPlay_BE)
+[**프로젝트 홈페이지**](https://fairplay.rktclgh.site) | [**GitHub**](https://github.com/rktclgh/FairPlay_BE)
 
 </div>
 
@@ -48,7 +48,7 @@
 - **개발 기간**: 2025.07 - 2025.08 (2개월)
 - **팀 구성**: 백엔드 5명, 프론트엔드 2명
 - **배포 환경**: AWS EC2, RDS, S3, CloudFront CDN
-- **프로덕션 URL**: https://fair-play.ink
+- **프로덕션 URL**: https://fairplay.rktclgh.site
 
 ---
 

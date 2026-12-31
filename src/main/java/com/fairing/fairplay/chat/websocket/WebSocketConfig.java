@@ -15,7 +15,6 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private static final String[] TRUSTED_SOCKJS_ORIGINS = {
             "http://localhost:5173",
-            "https://fair-play.ink",
             "https://fairplay.rktclgh.site"
     };
 

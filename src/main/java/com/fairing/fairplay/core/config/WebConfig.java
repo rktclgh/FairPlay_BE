@@ -26,7 +26,6 @@ public class WebConfig implements WebMvcConfigurer {
     private static final String[] STATIC_ALLOWED_ORIGINS = {
         "http://localhost:3000",
         "http://localhost:5173",
-        "https://fair-play.ink",
         "https://fairplay.rktclgh.site",
         "https://service.iamport.kr",
         "https://pg.uplus.co.kr",
@@ -44,7 +43,7 @@ public class WebConfig implements WebMvcConfigurer {
 
     public WebConfig(
         @Value("${app.frontend.base-url:http://localhost:5173}") String frontendBaseUrl,
-        @Value("${app.base-url:https://fair-play.ink}") String appBaseUrl,
+        @Value("${app.base-url:https://fairplay.rktclgh.site}") String appBaseUrl,
         @Value("${app.cors.allowed-origins:}") String extraAllowedOrigins
     ) {
         this.frontendBaseUrl = frontendBaseUrl;
