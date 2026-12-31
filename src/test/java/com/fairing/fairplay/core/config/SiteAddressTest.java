@@ -10,10 +10,10 @@ import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
-/** 우리가 갖고 있지 않은 도메인이 코드, 설정, 메일 템플릿에 다시 들어오지 않게 막는다. */
+/** 코드, 설정, 메일 템플릿이 현재 서비스 주소만 쓰는지 확인한다. */
 class SiteAddressTest {
 
-    private static final List<String> NOT_OURS = List.of("fair-play.ink", "support@fairplay.com");
+    private static final List<String> OLD_ADDRESSES = List.of("fair-play.ink", "support@fairplay.com");
 
     @Test
     void sourcesAndTemplatesUseOnlyOurOwnAddress() throws IOException {
@@ -30,7 +30,7 @@ class SiteAddressTest {
     private static boolean mentionsOtherDomain(Path file) {
         try {
             String text = new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1);
-            return NOT_OURS.stream().anyMatch(text::contains);
+            return OLD_ADDRESSES.stream().anyMatch(text::contains);
         } catch (IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
