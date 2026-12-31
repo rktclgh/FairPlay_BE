@@ -259,7 +259,7 @@ public class ReservationService {
                 .methodCode("WEB")
                 .title(event.getTitleKr() + " 예약 완료!")
                 .message(user.getName() + " 님, " + event.getTitleKr() + " 박람회 예약이 성공적으로 완료되었습니다.")
-                .url("https://fair-play.ink/event/" + event.getEventId())
+                .url("/event/" + event.getEventId())
                 .build();
         
         notificationService.createNotification(notificationDto);

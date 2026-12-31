@@ -221,7 +221,7 @@ public class BannerApplicationService {
             ps.setLong(3, typeId);
             ps.setString(4, event.getTitleKr());
             ps.setString(5, finalImageUrl);
-            ps.setString(6, "https://fair-play.ink/eventdetail/"+event.getEventId());
+            ps.setString(6, "/eventdetail/" + event.getEventId());
             ps.setInt(7, first.priority());
             ps.setTimestamp(8, Timestamp.valueOf(first.date().atStartOfDay()));
             ps.setTimestamp(9, Timestamp.valueOf(lastDate(req.items()).atTime(END_OF_DAY)));

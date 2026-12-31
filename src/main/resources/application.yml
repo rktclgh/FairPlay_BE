@@ -122,7 +122,7 @@ cloud:
 # 애플리케이션 기본 URL
 app:
   environment: ${APP_ENVIRONMENT:dev}  # dev, prod (로컬 개발: dev, 배포: prod)
-  base-url: ${APP_BASE_URL:https://fair-play.ink}
+  base-url: ${APP_BASE_URL:https://fairplay.rktclgh.site}
   postgres:
     auto-init-constraints: ${APP_POSTGRES_AUTO_INIT_CONSTRAINTS:true}
   upload:
@@ -130,7 +130,7 @@ app:
   bootstrap:
     admin:
       enabled: ${APP_BOOTSTRAP_ADMIN_ENABLED:false}
-      email: ${APP_BOOTSTRAP_ADMIN_EMAIL:admin@fair-play.ink}
+      email: ${APP_BOOTSTRAP_ADMIN_EMAIL:admin@fairplay.rktclgh.site}
       password: ${APP_BOOTSTRAP_ADMIN_PASSWORD:}
 
 # 아임포트 설정

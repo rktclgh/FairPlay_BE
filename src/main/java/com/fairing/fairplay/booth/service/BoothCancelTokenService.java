@@ -33,7 +33,7 @@ public class BoothCancelTokenService {
     @Autowired
     public BoothCancelTokenService(
             @Value("${jwt.secret}") String secret,
-            @Value("${app.base-url:https://fair-play.ink}") String baseUrl,
+            @Value("${app.base-url:https://fairplay.rktclgh.site}") String baseUrl,
             @Value("${booth.cancel.token-validity-days:30}") long validityDays) {
         this(secret, baseUrl, Duration.ofDays(validityDays), Clock.systemUTC());
     }

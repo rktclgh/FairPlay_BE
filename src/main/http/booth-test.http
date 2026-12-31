@@ -11,7 +11,7 @@ POST http://localhost:8080/api/auth/login
 Content-Type: application/json
 
 {
-  "email": "find-rabbit@fair-play.ink",
+  "email": "find-rabbit@fairplay.rktclgh.site",
   "password": "HaJFYoxLLxWF"
 }
 
@@ -22,7 +22,7 @@ Content-Type: application/json
 {
   "boothTitle": "테스트 부스",
   "boothDescription": "테스트용 부스입니다",
-  "boothEmail": "booth-test@fair-play.ink",
+  "boothEmail": "booth-test@fairplay.rktclgh.site",
   "managerName": "홍길동",
   "contactNumber": "010-1234-5678",
   "contactEmail": "lye0713@gmail.com",
@@ -209,7 +209,7 @@ Content-Type: application/json
 {
   "boothTitle": "이미지 포함 테스트 부스",
   "boothDescription": "실제 이미지 파일을 포함한 부스 신청 테스트 - G-DRAGON 콘서트 포스터",
-  "boothEmail": "booth-image-test@fair-play.ink",
+  "boothEmail": "booth-image-test@fairplay.rktclgh.site",
   "managerName": "김이미지",
   "contactNumber": "010-9876-5432",
   "contactEmail": "lye0713@gmail.com",
@@ -380,7 +380,7 @@ Content-Type: application/json
  {
    "boothTitle": "G-DRAGON 월드투어 굿즈 부스",
    "boothDescription": "G-DRAGON 2025 WORLD TOUR 공식 굿즈 판매 부스",
-   "boothEmail": "gd-tour5@fair-play.ink",
+   "boothEmail": "gd-tour5@fairplay.rktclgh.site",
    "managerName": "권지용",
    "contactNumber": "010-1234-5678",
    "contactEmail": "lye0713@gmail.com",
@@ -413,7 +413,7 @@ Content-Type: application/json
 {
   "boothTitle": "Übermensch 콘서트 티켓 부스",
   "boothDescription": "G-DRAGON Übermensch 콘서트 티켓 판매 및 안내 부스",
-  "boothEmail": "ubermensch-ticket@fair-play.ink",
+  "boothEmail": "ubermensch-ticket@fairplay.rktclgh.site",
   "managerName": "이티켓",
   "contactNumber": "010-8888-9999",
   "contactEmail": "lye0713@gmail.com",

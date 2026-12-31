@@ -18,16 +18,16 @@ import static org.mockito.Mockito.when;
 
 class BoothEmailServiceCancelLinkTest {
 
-    private static final String CANCEL_URL = "https://fair-play.ink/booth/cancel?applicationId=7&token=1.sig";
+    private static final String CANCEL_URL = "https://fairplay.rktclgh.site/booth/cancel?applicationId=7&token=1.sig";
 
     @Test
     void approvalEmailLinkIsReplacedEvenWhenTheStoredTemplateHasAnOldLink() throws Exception {
         String current = Files.readString(Path.of("src/main/resources/email/booth-approval.html"));
-        String old = current.replace("https://fair-play.ink/booth/cancel", "http://localhost:5173/booth/cancel");
+        String old = current.replace("https://fairplay.rktclgh.site/booth/cancel", "http://localhost:5173/booth/cancel");
 
         for (String template : new String[] {current, old}) {
             assertThat(render(template))
-                    .contains("href=\"https://fair-play.ink/booth/cancel?applicationId=7&amp;token=1.sig\"")
+                    .contains("href=\"https://fairplay.rktclgh.site/booth/cancel?applicationId=7&amp;token=1.sig\"")
                     .doesNotContain("localhost:5173");
         }
     }

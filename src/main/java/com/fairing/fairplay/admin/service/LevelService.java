@@ -36,7 +36,7 @@ public class LevelService {
                         FunctionLevelRepository functionLevelRepository, UserRepository userRepository,
                         PasswordEncoder passwordEncoder, UserRoleCodeRepository userRoleCodeRepository,
                         @Value("${app.bootstrap.admin.enabled:false}") boolean bootstrapAdminEnabled,
-                        @Value("${app.bootstrap.admin.email:admin@fair-play.ink}") String bootstrapAdminEmail,
+                        @Value("${app.bootstrap.admin.email:admin@fairplay.rktclgh.site}") String bootstrapAdminEmail,
                         @Value("${app.bootstrap.admin.password:}") String bootstrapAdminPassword) {
         this.accountLevelRepository = accountLevelRepository;
         this.functionLevelRepository = functionLevelRepository;
